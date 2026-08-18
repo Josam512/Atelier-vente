@@ -7,6 +7,7 @@ import { useRef, useState } from 'react'
 import { exportStoreConfiguration, importStoreConfiguration } from '@/db/database'
 import type { CylinderMode } from '@/domain/prescription'
 import { useSettingsStore, type StoreProfile } from '@/state/settingsStore'
+import { canSaveFiles } from '@/ui/shared/environment'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useCommerceStore } from '@/state/commerceStore'
 import { Banner, Card, Field, PageHeader } from './AdminPrimitives'
@@ -222,8 +223,21 @@ export function AdminReglages() {
           description="Exporte remises individuelles, offres, parcours, photos, montures et formes — sans les catalogues fournisseur."
           className="lg:col-span-2"
         >
+          {!canSaveFiles() && (
+            <div className="mb-3">
+              <Banner tone="warn" title="Export indisponible dans cette preview">
+                Une page affichée dans un cadre isolé ne peut pas enregistrer de fichier. L’export
+                fonctionne dans l’application installée et dans le fichier HTML ouvert localement.
+              </Banner>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="console-btn-primary" onClick={() => void exportConfig()}>
+            <button
+              type="button"
+              className="console-btn-primary"
+              disabled={!canSaveFiles()}
+              onClick={() => void exportConfig()}
+            >
               Exporter la configuration
             </button>
             <button type="button" className="console-btn" onClick={() => fileRef.current?.click()}>

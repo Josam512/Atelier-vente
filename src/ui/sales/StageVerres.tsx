@@ -276,7 +276,7 @@ export function StageVerres() {
         )}
 
         {/* 3. Gamme du laboratoire */}
-        {family && tier && availableGammes.length > 1 && (
+        {family && availableGammes.length > 1 && (
           <section className="mt-12">
             <span className="eyebrow">Quelle gamme&nbsp;?</span>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

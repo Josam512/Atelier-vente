@@ -13,6 +13,7 @@
  */
 
 import Dexie, { type Table } from 'dexie'
+import { MemoryTable, isIndexedDbUsable, memoryTransaction, type StoreTable } from './memory'
 import type {
   ImportReport,
   Lab,
@@ -99,7 +100,63 @@ export class AtelierDatabase extends Dexie {
   }
 }
 
-export const db = new AtelierDatabase()
+/** Ce que le reste de l'application attend d'une base, quelle qu'elle soit. */
+export interface AtelierStore {
+  labs: StoreTable<Lab>
+  products: StoreTable<LensProduct>
+  supplements: StoreTable<Supplement>
+  exclusions: StoreTable<SupplementExclusion>
+  overrides: StoreTable<ProductOverride>
+  offers: StoreTable<OfferRule>
+  journeys: StoreTable<Journey>
+  media: StoreTable<MediaAsset>
+  frames: StoreTable<FrameRecord>
+  shapes: StoreTable<StoredShape>
+  imports: StoreTable<ImportReport>
+  sales: StoreTable<SavedSale>
+  settings: StoreTable<KeyValue>
+  transaction<T>(mode: string, tables: unknown, fn: () => Promise<T>): Promise<T>
+}
+
+function createMemoryStore(): AtelierStore {
+  return {
+    labs: new MemoryTable<Lab>('id'),
+    products: new MemoryTable<LensProduct>('id'),
+    supplements: new MemoryTable<Supplement>('id'),
+    exclusions: new MemoryTable<SupplementExclusion>('id'),
+    overrides: new MemoryTable<ProductOverride>('productId'),
+    offers: new MemoryTable<OfferRule>('id'),
+    journeys: new MemoryTable<Journey>('id'),
+    media: new MemoryTable<MediaAsset>('id'),
+    frames: new MemoryTable<FrameRecord>('id'),
+    shapes: new MemoryTable<StoredShape>('id'),
+    imports: new MemoryTable<ImportReport>('id'),
+    sales: new MemoryTable<SavedSale>('id'),
+    settings: new MemoryTable<KeyValue>('key'),
+    transaction: memoryTransaction,
+  }
+}
+
+/**
+ * `db` est résolu au démarrage : IndexedDB si le navigateur l'autorise,
+ * mémoire volatile sinon. Le reste du code ne fait aucune différence.
+ */
+export let db: AtelierStore = new AtelierDatabase()
+
+/** Vrai quand les données ne survivront pas à la fermeture de l'onglet. */
+export let isEphemeral = false
+
+export async function initDatabase(
+  options: { forceMemory?: boolean } = {},
+): Promise<{ persistent: boolean }> {
+  if (!options.forceMemory && (await isIndexedDbUsable())) {
+    isEphemeral = false
+    return { persistent: true }
+  }
+  db = createMemoryStore()
+  isEphemeral = true
+  return { persistent: false }
+}
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
   const row = await db.settings.get(key)

@@ -25,6 +25,30 @@ npm test           # 114 tests du moteur métier
 npm run e2e        # parcours complet dans un vrai navigateur
 ```
 
+## Preview autonome
+
+Un fichier HTML unique, ouvrable d'un double-clic, sans serveur ni
+installation — pratique pour montrer l'outil à quelqu'un :
+
+```bash
+npm run build:preview     # produit dist-preview/index.preview.html
+npm run build:artifact    # même chose, en fragment publiable
+```
+
+La preview embarque un catalogue de démonstration : 4 418 références réelles
+couvrant toutes les gammes, tous les designs et tous les indices, gzippées et
+encodées dans la page — onze mégaoctets de catalogue tiennent ainsi dans sept
+cents kilooctets. Régénérer cet extrait :
+
+```bash
+node scripts/build-demo-catalog.mjs chemin/vers/ALF_STD_FR.CV.txt
+```
+
+Deux différences avec l'application installée, et rien d'autre : la preview ne
+persiste rien entre deux ouvertures, et l'export de configuration est désactivé
+quand la page est affichée dans un cadre isolé, où le navigateur interdit
+l'enregistrement de fichier.
+
 `npm run e2e` demande un serveur `npm run preview` déjà lancé, et un Chromium
 accessible à Playwright (`CHROMIUM_PATH=…` si besoin). Il importe l'extrait de
 catalogue livré dans `samples/`, traverse l'administration puis une vente

@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { initDatabase } from '@/db/database'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSettingsStore } from '@/state/settingsStore'
 import { useCommerceStore } from '@/state/commerceStore'
@@ -22,11 +23,15 @@ export default function App() {
 
   const [mode, setMode] = useState<'vente' | 'admin'>('vente')
   const [error, setError] = useState<string | null>(null)
+  const [ephemeral, setEphemeral] = useState(false)
 
   useEffect(() => {
-    Promise.all([loadSettings(), loadCatalog(), loadCommerce()]).catch((e) =>
-      setError(e instanceof Error ? e.message : String(e)),
-    )
+    initDatabase()
+      .then(async ({ persistent }) => {
+        setEphemeral(!persistent)
+        await Promise.all([loadSettings(), loadCatalog(), loadCommerce()])
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [loadCatalog, loadCommerce, loadSettings])
 
   if (error) {
@@ -57,9 +62,19 @@ export default function App() {
     )
   }
 
-  return mode === 'admin' ? (
-    <AdminShell onClose={() => setMode('vente')} />
-  ) : (
-    <SalesMode onOpenAdmin={() => setMode('admin')} />
+  return (
+    <>
+      {ephemeral && (
+        <div className="bg-brass-500/12 px-4 py-1.5 text-center text-2xs text-brass-400">
+          Stockage local indisponible dans ce contexte : tout fonctionne, mais rien ne sera conservé
+          après la fermeture de l’onglet.
+        </div>
+      )}
+      {mode === 'admin' ? (
+        <AdminShell onClose={() => setMode('vente')} />
+      ) : (
+        <SalesMode onOpenAdmin={() => setMode('admin')} />
+      )}
+    </>
   )
 }

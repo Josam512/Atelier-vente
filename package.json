@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false",
-    "e2e": "node e2e/parcours.mjs"
+    "e2e": "node e2e/parcours.mjs",
+    "build:preview": "vite build --config vite.config.preview.ts",
+    "build:artifact": "npm run build:preview && node scripts/build-artifact.mjs"
   },
   "dependencies": {
     "dexie": "^4.0.11",
@@ -30,6 +32,7 @@
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
     "vite": "^5.4.14",
+    "vite-plugin-singlefile": "^2.3.3",
     "vitest": "^2.1.8"
   }
 }

@@ -11,6 +11,7 @@ import { formatMoney, formatPct } from '@/domain/pricing'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSaleStore } from '@/state/saleStore'
 import { useSettingsStore } from '@/state/settingsStore'
+import { canSaveFiles } from '../shared/environment'
 import { useSaleQuote } from './useSaleQuote'
 import { EmptyState, Metric, Notice, Pill } from '../shared/primitives'
 
@@ -205,9 +206,11 @@ export function StageRecapitulatif() {
             >
               Enregistrer le devis
             </button>
-            <button type="button" className="btn-quiet" onClick={() => window.print()}>
-              Imprimer
-            </button>
+            {canSaveFiles() && (
+              <button type="button" className="btn-quiet" onClick={() => window.print()}>
+                Imprimer
+              </button>
+            )}
             <button type="button" className="btn-quiet" onClick={reset}>
               Nouveau dossier
             </button>

@@ -54,6 +54,14 @@
 - Lecture de fichiers OMA/VCA, aperçu du contour, formes génériques.
 - Liaison forme / référence monture.
 
+**Preview**
+- Build en fichier HTML unique, ouvrable sans serveur, avec 4 418 références
+  de démonstration embarquées (gzip + base64).
+- Repli automatique quand IndexedDB est indisponible : tout fonctionne en
+  mémoire, l'application le signale au lieu d'échouer.
+- Repli automatique quand les Web Workers sont indisponibles : l'analyse EDI
+  se fait alors sur le fil principal.
+
 **Système**
 - Réimport sans perte du paramétrage, avec compteur de réglages préservés.
 - Export et restauration de la configuration magasin.

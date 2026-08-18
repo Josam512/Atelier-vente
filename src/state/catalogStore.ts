@@ -8,6 +8,7 @@
 
 import { create } from 'zustand'
 import { db, replaceLabCatalog, deleteLab as dbDeleteLab } from '@/db/database'
+import { parseAlfCatalog } from '@/domain/edi/alf'
 import type {
   ImportReport,
   Lab,
@@ -107,27 +108,51 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
     })
     try {
       const buffer = await file.arrayBuffer()
-      const worker = new Worker(new URL('../workers/edi.worker.ts', import.meta.url), { type: 'module' })
       const id = `import_${Date.now()}`
 
+      // Le Web Worker garde l'interface fluide pendant l'analyse. Certains
+      // contextes l'interdisent — page servie en fichier unique, cadre isolé :
+      // on retombe alors sur une analyse directe, plus lente à l'affichage
+      // mais identique dans son résultat.
+      let worker: Worker | null = null
+      try {
+        worker = new Worker(new URL('../workers/edi.worker.ts', import.meta.url), { type: 'module' })
+      } catch {
+        worker = null
+      }
+
+      if (!worker) {
+        const text = new TextDecoder('iso-8859-1').decode(buffer)
+        const parsed = parseAlfCatalog(text, {
+          fileName: file.name,
+          fileSize: buffer.byteLength,
+          labId: options?.labId,
+          labName: options?.labName,
+          onProgress: (progress) => set((s) => ({ importState: { ...s.importState, progress } })),
+        })
+        await get().applyParseResult(parsed)
+        return
+      }
+
       const result = await new Promise<AlfParseResult>((resolve, reject) => {
-        worker.onmessage = (event: MessageEvent) => {
+        const active = worker as Worker
+        active.onmessage = (event: MessageEvent) => {
           const data = event.data as { type: string; progress?: ParseProgress; result?: AlfParseResult; message?: string }
           if (data.type === 'progress' && data.progress) {
             set((s) => ({ importState: { ...s.importState, progress: data.progress! } }))
           } else if (data.type === 'done' && data.result) {
             resolve(data.result)
-            worker.terminate()
+            active.terminate()
           } else if (data.type === 'error') {
             reject(new Error(data.message ?? 'Import impossible'))
-            worker.terminate()
+            active.terminate()
           }
         }
-        worker.onerror = (e) => {
+        active.onerror = (e) => {
           reject(new Error(e.message))
-          worker.terminate()
+          active.terminate()
         }
-        worker.postMessage(
+        active.postMessage(
           {
             id,
             buffer,
