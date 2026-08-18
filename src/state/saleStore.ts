@@ -1,0 +1,325 @@
+/**
+ * Dossier de vente en cours.
+ *
+ * L'ordre est celui d'un vrai rendez-vous : on accueille la personne, on
+ * regarde son ordonnance si elle en a une, puis seulement on parle verres.
+ * Rien n'est obligatoire : on peut vendre en partant directement du choix de
+ * verre, mais alors le logiciel ne pretend rien recommander.
+ */
+
+import { create } from 'zustand'
+import { db, type SavedSale } from '@/db/database'
+import {
+  displayPrescription,
+  emptyPrescription,
+  type CylinderMode,
+  type EyeRx,
+  type Prescription,
+} from '@/domain/prescription'
+import type { ClientProfile } from '@/domain/recommendation'
+import type { EquipmentRank } from '@/domain/offers'
+import type { QuoteLine } from '@/domain/quote'
+import type { GenericShapeId } from '@/domain/oma'
+
+export type SaleStage =
+  | 'accueil'
+  | 'correction'
+  | 'mesures'
+  | 'monture'
+  | 'verres'
+  | 'options'
+  | 'deuxieme_paire'
+  | 'recapitulatif'
+
+export const STAGES: Array<{ id: SaleStage; label: string; optional: boolean }> = [
+  { id: 'accueil', label: 'Le client', optional: false },
+  { id: 'correction', label: 'Sa vue', optional: true },
+  { id: 'mesures', label: 'Ses mesures', optional: true },
+  { id: 'monture', label: 'Sa monture', optional: true },
+  { id: 'verres', label: 'Ses verres', optional: false },
+  { id: 'options', label: 'Confort & protection', optional: true },
+  { id: 'deuxieme_paire', label: 'Deuxième paire', optional: true },
+  { id: 'recapitulatif', label: 'Récapitulatif', optional: false },
+]
+
+export interface Measurements {
+  pdTotal: number | null
+  pdRight: number | null
+  pdLeft: number | null
+  heightRight: number | null
+  heightLeft: number | null
+  vertex: number | null
+  pantoscopic: number | null
+  wrap: number | null
+}
+
+export const emptyMeasurements = (): Measurements => ({
+  pdTotal: null,
+  pdRight: null,
+  pdLeft: null,
+  heightRight: null,
+  heightLeft: null,
+  vertex: null,
+  pantoscopic: null,
+  wrap: null,
+})
+
+export interface FrameSelection {
+  frameId?: string
+  brand: string
+  model: string
+  reference: string
+  color: string
+  a: number | null
+  b: number | null
+  dbl: number | null
+  ed: number | null
+  priceHt: number | null
+  shapeId?: string
+  genericShape?: GenericShapeId
+}
+
+export const emptyFrame = (): FrameSelection => ({
+  brand: '',
+  model: '',
+  reference: '',
+  color: '',
+  a: null,
+  b: null,
+  dbl: null,
+  ed: null,
+  priceHt: null,
+})
+
+export interface EquipmentSelection {
+  rank: EquipmentRank
+  label: string
+  labId?: string
+  productId?: string
+  supplementCodes: string[]
+  frame?: FrameSelection
+}
+
+interface SaleState {
+  stage: SaleStage
+  client: ClientProfile
+  prescription: Prescription
+  /** Prescription telle que saisie, jamais reecrite par la transposition. */
+  originalPrescription: Prescription
+  measurements: Measurements
+  equipments: EquipmentSelection[]
+  activeEquipment: EquipmentRank
+  /** Image d'ordonnance importee, effacee des validation si le magasin le veut. */
+  prescriptionImage: string | null
+  notes: string
+  savedId: string | null
+  /** Presentation plein ecran, sans aucun element d'administration. */
+  clientView: boolean
+
+  setStage: (stage: SaleStage) => void
+  next: () => void
+  previous: () => void
+  setClient: (patch: Partial<ClientProfile>) => void
+  setEye: (eye: 'od' | 'og', patch: Partial<EyeRx>) => void
+  copyEye: (from: 'od' | 'og') => void
+  applyCylinderMode: (mode: CylinderMode) => void
+  setPrescriptionImage: (dataUrl: string | null) => void
+  setMeasurements: (patch: Partial<Measurements>) => void
+  setFrame: (patch: Partial<FrameSelection>) => void
+  setActiveEquipment: (rank: EquipmentRank) => void
+  addEquipment: (label?: string) => void
+  removeEquipment: (rank: EquipmentRank) => void
+  selectProduct: (labId: string, productId: string) => void
+  toggleSupplement: (code: string) => void
+  setSupplements: (codes: string[]) => void
+  setNotes: (notes: string) => void
+  setClientView: (on: boolean) => void
+  reset: () => void
+  save: (totalTtc: number | null, status?: SavedSale['status']) => Promise<void>
+  restore: (sale: SavedSale) => void
+}
+
+const emptyClient = (): ClientProfile => ({ firstName: '', lastName: '', age: null, needs: [] })
+
+const emptyEquipments = (): EquipmentSelection[] => [
+  { rank: 1, label: 'Équipement principal', supplementCodes: [], frame: emptyFrame() },
+]
+
+const STAGE_ORDER = STAGES.map((s) => s.id)
+
+export const useSaleStore = create<SaleState>((set, get) => ({
+  stage: 'accueil',
+  client: emptyClient(),
+  prescription: emptyPrescription(),
+  originalPrescription: emptyPrescription(),
+  measurements: emptyMeasurements(),
+  equipments: emptyEquipments(),
+  activeEquipment: 1,
+  prescriptionImage: null,
+  notes: '',
+  savedId: null,
+  clientView: false,
+
+  setStage: (stage) => set({ stage }),
+
+  next: () => {
+    const i = STAGE_ORDER.indexOf(get().stage)
+    if (i < STAGE_ORDER.length - 1) set({ stage: STAGE_ORDER[i + 1] })
+  },
+
+  previous: () => {
+    const i = STAGE_ORDER.indexOf(get().stage)
+    if (i > 0) set({ stage: STAGE_ORDER[i - 1] })
+  },
+
+  setClient: (patch) => set({ client: { ...get().client, ...patch } }),
+
+  setEye: (eye, patch) => {
+    const rx = { ...get().prescription, [eye]: { ...get().prescription[eye], ...patch } }
+    set({ prescription: rx, originalPrescription: { ...get().originalPrescription, [eye]: { ...rx[eye] } } })
+  },
+
+  copyEye: (from) => {
+    const rx = get().prescription
+    const to = from === 'od' ? 'og' : 'od'
+    set({ prescription: { ...rx, [to]: { ...rx[from] } } })
+  },
+
+  applyCylinderMode: (mode) => {
+    set({ prescription: displayPrescription(get().originalPrescription, mode) })
+  },
+
+  setPrescriptionImage: (dataUrl) => set({ prescriptionImage: dataUrl }),
+
+  setMeasurements: (patch) => set({ measurements: { ...get().measurements, ...patch } }),
+
+  setFrame: (patch) => {
+    const rank = get().activeEquipment
+    set({
+      equipments: get().equipments.map((e) =>
+        e.rank === rank ? { ...e, frame: { ...(e.frame ?? emptyFrame()), ...patch } } : e,
+      ),
+    })
+  },
+
+  setActiveEquipment: (rank) => set({ activeEquipment: rank }),
+
+  addEquipment: (label) => {
+    const equipments = get().equipments
+    const rank = (Math.min(3, equipments.length + 1) as EquipmentRank)
+    if (equipments.some((e) => e.rank === rank)) return
+    set({
+      equipments: [
+        ...equipments,
+        {
+          rank,
+          label: label ?? (rank === 2 ? 'Deuxième paire' : 'Troisième paire'),
+          supplementCodes: [],
+          frame: emptyFrame(),
+        },
+      ],
+      activeEquipment: rank,
+    })
+  },
+
+  removeEquipment: (rank) => {
+    if (rank === 1) return
+    const equipments = get().equipments.filter((e) => e.rank !== rank)
+    set({ equipments, activeEquipment: 1 })
+  },
+
+  selectProduct: (labId, productId) => {
+    const rank = get().activeEquipment
+    set({
+      equipments: get().equipments.map((e) =>
+        e.rank === rank ? { ...e, labId, productId } : e,
+      ),
+    })
+  },
+
+  toggleSupplement: (code) => {
+    const rank = get().activeEquipment
+    set({
+      equipments: get().equipments.map((e) => {
+        if (e.rank !== rank) return e
+        const has = e.supplementCodes.includes(code)
+        return {
+          ...e,
+          supplementCodes: has
+            ? e.supplementCodes.filter((c) => c !== code)
+            : [...e.supplementCodes, code],
+        }
+      }),
+    })
+  },
+
+  setSupplements: (codes) => {
+    const rank = get().activeEquipment
+    set({ equipments: get().equipments.map((e) => (e.rank === rank ? { ...e, supplementCodes: codes } : e)) })
+  },
+
+  setNotes: (notes) => set({ notes }),
+  setClientView: (on) => set({ clientView: on }),
+
+  reset: () =>
+    set({
+      stage: 'accueil',
+      client: emptyClient(),
+      prescription: emptyPrescription(),
+      originalPrescription: emptyPrescription(),
+      measurements: emptyMeasurements(),
+      equipments: emptyEquipments(),
+      activeEquipment: 1,
+      prescriptionImage: null,
+      notes: '',
+      savedId: null,
+      clientView: false,
+    }),
+
+  save: async (totalTtc, status = 'brouillon') => {
+    const s = get()
+    const id = s.savedId ?? `sale_${Date.now().toString(36)}`
+    const record: SavedSale = {
+      id,
+      createdAt: s.savedId ? Date.now() : Date.now(),
+      updatedAt: Date.now(),
+      clientName: `${s.client.firstName} ${s.client.lastName}`.trim() || 'Dossier sans nom',
+      totalTtc,
+      status,
+      payload: {
+        client: s.client,
+        prescription: s.prescription,
+        originalPrescription: s.originalPrescription,
+        measurements: s.measurements,
+        equipments: s.equipments,
+        notes: s.notes,
+      },
+    }
+    await db.sales.put(record)
+    set({ savedId: id })
+  },
+
+  restore: (sale) => {
+    const p = sale.payload as {
+      client: ClientProfile
+      prescription: Prescription
+      originalPrescription: Prescription
+      measurements: Measurements
+      equipments: EquipmentSelection[]
+      notes: string
+    }
+    set({
+      savedId: sale.id,
+      client: p.client,
+      prescription: p.prescription,
+      originalPrescription: p.originalPrescription,
+      measurements: p.measurements,
+      equipments: p.equipments,
+      notes: p.notes,
+      stage: 'recapitulatif',
+    })
+  },
+}))
+
+/** Lignes de devis derivees de la selection courante. */
+export type { QuoteLine }
