@@ -16,6 +16,7 @@ export interface FrameRecord {
   model: string
   reference: string
   color?: string
+  colorCode?: string
   size?: string
   /** Cote A : largeur du calibre. */
   a?: number
@@ -30,6 +31,9 @@ export interface FrameRecord {
   material?: string
   mount?: 'cercle' | 'nylor' | 'perce' | ''
   priceHt?: number
+  /** Photo fournisseur. Nécessite un accès réseau pour s'afficher. */
+  imageUrl?: string
+  supplierReference?: string
   mediaId?: string
   shapeSource: ShapeSource
   shapeId?: string

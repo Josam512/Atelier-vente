@@ -23,7 +23,11 @@ import {
 } from '@/domain/prescription'
 import { useSaleStore } from '@/state/saleStore'
 import { useSettingsStore } from '@/state/settingsStore'
-import { NumberSelect, Notice, cx } from '../shared/primitives'
+import { readPrescription, mergeReading, type PrescriptionReading } from '@/domain/ocr/prescription'
+import { CameraCapture } from '../shared/CameraCapture'
+import { useOcr } from '../shared/useOcr'
+import { NumberSelect, Notice, ProgressBar, cx } from '../shared/primitives'
+import { fmtDiopter as fmt } from '@/domain/prescription'
 
 const CYLINDER_MODES: Array<{ id: CylinderMode; label: string; hint: string }> = [
   { id: 'positif', label: 'Cylindre positif', hint: 'Transposition automatique' },
@@ -46,7 +50,7 @@ function EyeRow({ eye }: { eye: 'od' | 'og' }) {
   const cylinderValues = mode === 'negatif' ? CYLINDER_NEG_VALUES : CYLINDER_POS_VALUES
 
   return (
-    <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-6">
+    <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-6 sm:gap-3">
       <div className="col-span-2 sm:col-span-1">
         <span className="eyebrow">{eye === 'od' ? 'Œil droit' : 'Œil gauche'}</span>
         <div className="mt-1 font-display text-2xl text-ivory">{eye.toUpperCase()}</div>
@@ -87,7 +91,7 @@ function EyeRow({ eye }: { eye: 'od' | 'og' }) {
           onChange={(addition) => setEye(eye, { addition })}
         />
       </div>
-      <div>
+      <div className="col-span-2 sm:col-span-1">
         <label className="field-label">Prisme</label>
         <div className="flex gap-1.5">
           <NumberSelect
@@ -126,27 +130,42 @@ export function StageCorrection() {
   const setPreferences = useSettingsStore((s) => s.setPreferences)
 
   const fileRef = useRef<HTMLInputElement>(null)
-  const [readingNotice, setReadingNotice] = useState(false)
+  const [camera, setCamera] = useState(false)
+  const [reading, setReading] = useState<PrescriptionReading | null>(null)
+  const { state: ocr, recognize } = useOcr()
+  const setPrescription = useSaleStore((s) => s.setPrescription)
 
   const changeMode = async (next: CylinderMode) => {
     await setPreferences({ cylinderMode: next })
     applyCylinderMode(next)
   }
 
-  const onFile = async (file: File) => {
+  /** Photo reçue : on l'affiche, puis on tente la lecture automatique. */
+  const onImage = async (file: Blob) => {
     const reader = new FileReader()
-    reader.onload = () => {
-      setImage(String(reader.result))
-      setReadingNotice(true)
+    reader.onload = async () => {
+      const dataUrl = String(reader.result)
+      setImage(dataUrl)
+      setReading(null)
+      const result = await recognize(dataUrl)
+      if (result) setReading(readPrescription(result.text))
     }
     reader.readAsDataURL(file)
+  }
+
+  /** Rien n'est reporté sans ce clic. */
+  const applyReading = (overwrite: boolean) => {
+    if (!reading) return
+    setPrescription(mergeReading(original, reading, { overwrite }))
+    applyCylinderMode(mode)
+    setReading(null)
   }
 
   const filled = isRxFilled(prescription)
   const transposed = displayPrescription(original, mode === 'positif' ? 'negatif' : 'positif')
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
         <h1 className="display-1 mt-3 text-ivory">Sa correction</h1>
@@ -154,6 +173,166 @@ export function StageCorrection() {
           Saisissez l’ordonnance, importez-la, ou passez cette étape. Une correction connue permet de
           choisir le bon indice et d’expliquer au client ce qui change vraiment pour lui.
         </p>
+
+        <div className="mt-8">
+          <div className="card-dark p-4 sm:p-5">
+            <span className="eyebrow">Ordonnance</span>
+            <p className="mt-2 text-sm leading-relaxed text-ink-300">
+              Importez une photo ou un PDF pour l’avoir sous les yeux pendant la saisie. Les valeurs
+              ne sont jamais reportées sans votre validation.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-primary" onClick={() => setCamera(true)}>
+                Photographier l’ordonnance
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()}>
+                Importer un fichier
+              </button>
+              {image && (
+                <button
+                  type="button"
+                  className="btn-quiet"
+                  onClick={() => {
+                    setImage(null)
+                    setReading(null)
+                  }}
+                >
+                  Retirer l’image
+                </button>
+              )}
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) void onImage(file)
+                  e.target.value = ''
+                }}
+              />
+            </div>
+
+            {(ocr.status === 'chargement' || ocr.status === 'analyse') && (
+              <div className="mt-4">
+                <p className="mb-2 text-sm text-ink-300">
+                  {ocr.status === 'chargement'
+                    ? 'Préparation de la reconnaissance…'
+                    : 'Lecture de l’ordonnance…'}
+                </p>
+                <ProgressBar value={ocr.progress} />
+              </div>
+            )}
+
+            {ocr.error && (
+              <div className="mt-4">
+                <Notice tone="warn">{ocr.error}</Notice>
+              </div>
+            )}
+
+            {reading && (
+              <div className="mt-4 rounded-xl border border-brass-500/30 bg-brass-500/[0.06] p-4">
+                <span className="eyebrow">Valeurs reconnues — à confirmer</span>
+                {!reading.od && !reading.og ? (
+                  <>
+                    <p className="mt-2 text-sm text-ink-200">
+                      Aucune correction n’a pu être lue sur cette image. Cadrez le tableau OD / OG au
+                      plus près, ou saisissez les valeurs à la main.
+                    </p>
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-2xs text-ink-500">
+                        Voir le texte reconnu
+                      </summary>
+                      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs text-ink-400">
+                        {reading.rawText || '(aucun texte)'}
+                      </pre>
+                    </details>
+                  </>
+                ) : (
+                  <>
+                    <ul className="mt-3 space-y-2">
+                      {(['od', 'og'] as const).map((eye) => {
+                        const entry = reading[eye]
+                        if (!entry) {
+                          return (
+                            <li key={eye} className="text-sm text-ink-400">
+                              {eye.toUpperCase()} — non reconnu
+                            </li>
+                          )
+                        }
+                        return (
+                          <li key={eye} className="text-sm">
+                            <span className="num text-ivory">
+                              {eye.toUpperCase()} {fmt(entry.values.sphere)}
+                              {entry.values.cylinder != null && ` (${fmt(entry.values.cylinder)})`}
+                              {entry.values.axis != null && ` ${entry.values.axis}°`}
+                              {entry.values.addition != null && ` Add ${fmt(entry.values.addition)}`}
+                            </span>
+                            <span
+                              className={cx(
+                                'ml-2 text-2xs uppercase tracking-[0.14em]',
+                                entry.confidence === 'haute'
+                                  ? 'text-jade-500'
+                                  : entry.confidence === 'moyenne'
+                                    ? 'text-brass-400'
+                                    : 'text-rust-500',
+                              )}
+                            >
+                              confiance {entry.confidence}
+                            </span>
+                            <span className="mt-0.5 block truncate text-2xs text-ink-500">
+                              lu : {entry.sourceLine}
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {reading.missing.length > 0 && (
+                      <p className="mt-2 text-xs text-ink-400">
+                        Non reconnu : {reading.missing.join(', ')}.
+                      </p>
+                    )}
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-2xs text-ink-500">
+                        Voir le texte reconnu
+                      </summary>
+                      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs text-ink-400">
+                        {reading.rawText}
+                      </pre>
+                    </details>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button type="button" className="btn-primary" onClick={() => applyReading(true)}>
+                        Reporter dans les champs
+                      </button>
+                      <button type="button" className="btn-ghost" onClick={() => applyReading(false)}>
+                        Compléter sans écraser
+                      </button>
+                      <button type="button" className="btn-quiet" onClick={() => setReading(null)}>
+                        Ignorer
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {image && (
+              <div className="mt-4 overflow-hidden rounded-lg border border-white/10">
+                <img
+                  src={image}
+                  alt="Ordonnance"
+                  className="max-h-72 w-full bg-ink-900 object-contain"
+                />
+              </div>
+            )}
+
+            {image && discardImage && (
+              <p className="mt-2 text-xs text-ink-500">
+                L’image sera effacée du dossier à la fin de la vente, conformément à vos réglages.
+              </p>
+            )}
+          </div>
+        </div>
 
         <div className="mt-8 flex flex-wrap gap-2">
           {CYLINDER_MODES.map((m) => (
@@ -206,51 +385,6 @@ export function StageCorrection() {
           </div>
         )}
 
-        <div className="mt-8 grid gap-4 lg:grid-cols-[1fr_auto]">
-          <div className="card-dark p-5">
-            <span className="eyebrow">Ordonnance</span>
-            <p className="mt-2 text-sm leading-relaxed text-ink-300">
-              Importez une photo ou un PDF pour l’avoir sous les yeux pendant la saisie. Les valeurs
-              ne sont jamais reportées sans votre validation.
-            </p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()}>
-                Importer une ordonnance
-              </button>
-              {image && (
-                <button type="button" className="btn-quiet" onClick={() => setImage(null)}>
-                  Retirer l’image
-                </button>
-              )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*,application/pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) void onFile(file)
-                  e.target.value = ''
-                }}
-              />
-            </div>
-            {image && (
-              <div className="mt-4 overflow-hidden rounded-lg border border-white/10">
-                <img src={image} alt="Ordonnance importée" className="max-h-72 w-full object-contain bg-ink-900" />
-              </div>
-            )}
-            {readingNotice && (
-              <div className="mt-4">
-                <Notice tone="info" title="Lecture assistée">
-                  Les valeurs restent à saisir ou à confirmer manuellement. Aucun report automatique
-                  n’est fait à votre place.
-                  {discardImage && ' L’image sera effacée du dossier à la fin de la vente.'}
-                </Notice>
-              </div>
-            )}
-          </div>
-        </div>
-
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <button type="button" className="btn-primary" onClick={next}>
             Continuer
@@ -260,6 +394,15 @@ export function StageCorrection() {
           </button>
         </div>
       </div>
+
+      <CameraCapture
+        open={camera}
+        title="Ordonnance"
+        hint="Cadrez le tableau OD / OG, bien à plat et bien éclairé"
+        guide="ordonnance"
+        onCapture={(blob) => void onImage(blob)}
+        onClose={() => setCamera(false)}
+      />
     </div>
   )
 }

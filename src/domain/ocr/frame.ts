@@ -1,0 +1,212 @@
+/**
+ * Lecture de l'intérieur d'une branche de monture.
+ *
+ * Une branche porte, dans un ordre variable : la marque, la référence du
+ * modèle, le code coloris, puis les trois cotes gravées — calibre, pont,
+ * longueur de branche — séparées par un carré, un tiret ou rien du tout :
+ *
+ *   CARRERA 1234/S  807  52▫18 145
+ *   PLD 2085/S 003 55-17-145
+ *
+ * Le code-barres, quand il est lisible, prime sur tout le reste : il désigne
+ * une référence unique là où la gravure laisse place au doute.
+ */
+
+import type { FrameRecord } from '../frames'
+
+export interface FrameReading {
+  /** Cotes gravées : calibre, pont, longueur de branche. */
+  sizeA?: number
+  bridge?: number
+  temple?: number
+  /** Code-barres lu, quand il est présent. */
+  gtin?: string
+  /** Marque reconnue parmi celles du catalogue. */
+  brand?: string
+  /** Jetons candidats à la référence modèle. */
+  modelTokens: string[]
+  /** Code coloris candidat, souvent trois caractères. */
+  colorCode?: string
+  rawText: string
+}
+
+export interface FrameMatch {
+  frame: FrameRecord
+  /** 0 à 100. Au-delà de 70, la correspondance est fiable. */
+  score: number
+  reasons: string[]
+}
+
+/** Les trois cotes gravées, dans leurs séparateurs usuels. */
+const SIZES_RE =
+  /\b(\d{2})\s*(?:[▫□◻■•·\-–—x×/]|\s)\s*(\d{2})\s*(?:[▫□◻■•·\-–—x×/]|\s)\s*(\d{2,3})\b/
+/** Calibre et pont seuls, sans longueur de branche. */
+const SIZES_PAIR_RE = /\b(\d{2})\s*(?:[-–—x×/]|\s)\s*(\d{2})\b/
+
+/** Un code-barres est une suite de 12 ou 13 chiffres isolée du reste. */
+const GTIN_RE = /(?:^|[^0-9])(\d{12,13})(?![0-9])/
+
+const NOISE = new Set([
+  'MADE', 'IN', 'ITALY', 'CHINA', 'JAPAN', 'FRANCE', 'CE', 'TM', 'R', 'MOD',
+  'COL', 'CAL', 'MM', 'EYE', 'BRIDGE', 'TEMPLE', 'DESIGN', 'BY',
+])
+
+const clean = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    // Le carré gravé entre les cotes prend mille formes selon la police et la
+    // reconnaissance : on le ramène à un tiret avant toute analyse.
+    .replace(/[▫□◻■◼•·⬜▪]/g, '-')
+    .replace(/[^A-Z0-9/ .-]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+
+/** Analyse le texte reconnu sur une branche. */
+/**
+ * Le carré gravé entre le calibre et le pont n'existe dans aucune police : la
+ * reconnaissance le rend presque toujours par un zéro ou un O, et « 52▫18 »
+ * ressort en « 52018 ». On rétablit le séparateur, mais seulement quand les
+ * deux nombres obtenus sont des cotes plausibles — sinon on ne touche à rien.
+ */
+function repairEngravedSeparator(text: string): string {
+  return text.replace(/\b(\d{2})[0OD](\d{2})\b/g, (whole, a: string, b: string) =>
+    Number(a) >= 38 && Number(a) <= 70 && Number(b) >= 10 && Number(b) <= 30 ? `${a}-${b}` : whole,
+  )
+}
+
+export function readFrameText(rawText: string, knownBrands: string[] = []): FrameReading {
+  const text = repairEngravedSeparator(clean(rawText))
+  const reading: FrameReading = { modelTokens: [], rawText }
+
+  let withoutSizes = text
+  const sizes = text.match(SIZES_RE)
+  if (sizes) {
+    withoutSizes = text.replace(sizes[0], ' ')
+    const [, a, bridge, temple] = sizes
+    // Un calibre plausible tient entre 38 et 70 mm, un pont entre 10 et 30.
+    if (Number(a) >= 38 && Number(a) <= 70) reading.sizeA = Number(a)
+    if (Number(bridge) >= 10 && Number(bridge) <= 30) reading.bridge = Number(bridge)
+    if (Number(temple) >= 100 && Number(temple) <= 160) reading.temple = Number(temple)
+  } else {
+    const pair = text.match(SIZES_PAIR_RE)
+    if (pair) {
+      withoutSizes = text.replace(pair[0], ' ')
+      if (Number(pair[1]) >= 38 && Number(pair[1]) <= 70) reading.sizeA = Number(pair[1])
+      if (Number(pair[2]) >= 10 && Number(pair[2]) <= 30) reading.bridge = Number(pair[2])
+    }
+  }
+
+  const gtin = text.match(GTIN_RE)
+  if (gtin) reading.gtin = gtin[1]
+
+  // La marque est reconnue par comparaison avec le catalogue chargé.
+  const upperBrands = knownBrands.map((b) => ({ raw: b, key: clean(b) }))
+  for (const brand of upperBrands.sort((a, b) => b.key.length - a.key.length)) {
+    if (brand.key.length >= 3 && text.includes(brand.key)) {
+      reading.brand = brand.raw
+      break
+    }
+  }
+
+  // Les cotes sont retirées du texte avant d'y chercher une référence : sinon
+  // « 52-18 » ressemble à s'y méprendre à un numéro de modèle.
+  const consumed = new Set<string>()
+  if (reading.gtin) consumed.add(reading.gtin)
+
+  const tokens = withoutSizes
+    .split(' ')
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .filter((t) => !NOISE.has(t))
+    .filter((t) => !consumed.has(t))
+
+  for (const token of tokens) {
+    if (reading.brand && clean(reading.brand).split(' ').includes(token)) continue
+    // Une référence modèle porte au moins une lettre, ou une suite d'au moins
+    // quatre chiffres. Deux chiffres isolés sont une cote, pas un modèle.
+    if (!/^[A-Z0-9][A-Z0-9/.-]{2,}$/.test(token)) continue
+    if (/[A-Z]/.test(token) || /\d{4,}/.test(token)) reading.modelTokens.push(token)
+  }
+
+  // Le coloris est un code court de trois caractères, souvent purement numérique.
+  const colorCandidate = tokens.find(
+    (t) => /^[A-Z0-9]{3}$/.test(t) && !reading.modelTokens.includes(t) && t !== String(reading.sizeA),
+  )
+  if (colorCandidate) reading.colorCode = colorCandidate
+
+  return reading
+}
+
+const normalizeRef = (s: string) => clean(s).replace(/[^A-Z0-9]/g, '')
+
+/**
+ * Confronte une lecture au catalogue montures.
+ * Le score dit ce qui a réellement concordé : rien n'est affirmé sans raison.
+ */
+export function matchFrames(
+  reading: FrameReading,
+  frames: FrameRecord[],
+  limit = 5,
+): FrameMatch[] {
+  // Un code-barres identifie une référence unique : inutile de scorer.
+  if (reading.gtin) {
+    const exact = frames.filter((f) => f.gtin && f.gtin.replace(/^0+/, '') === reading.gtin!.replace(/^0+/, ''))
+    if (exact.length) {
+      return exact.slice(0, limit).map((frame) => ({
+        frame,
+        score: 100,
+        reasons: ['Code-barres identique'],
+      }))
+    }
+  }
+
+  const results: FrameMatch[] = []
+  for (const frame of frames) {
+    let score = 0
+    const reasons: string[] = []
+
+    if (reading.brand && frame.brand.toUpperCase() === reading.brand.toUpperCase()) {
+      score += 25
+      reasons.push('Marque')
+    }
+
+    const frameRef = normalizeRef(`${frame.model} ${frame.reference}`)
+    for (const token of reading.modelTokens) {
+      const key = normalizeRef(token)
+      if (key.length >= 3 && frameRef.includes(key)) {
+        score += 30
+        reasons.push(`Modèle « ${token} »`)
+        break
+      }
+    }
+
+    if (reading.sizeA != null && frame.a === reading.sizeA) {
+      score += 20
+      reasons.push('Calibre')
+    }
+    if (reading.bridge != null && frame.dbl === reading.bridge) {
+      score += 15
+      reasons.push('Pont')
+    }
+    if (reading.temple != null && frame.templeLength === reading.temple) {
+      score += 10
+      reasons.push('Longueur de branche')
+    }
+    if (
+      reading.colorCode &&
+      frame.colorCode &&
+      frame.colorCode.toUpperCase() === reading.colorCode.toUpperCase()
+    ) {
+      score += 20
+      reasons.push('Coloris')
+    }
+
+    // Sans marque ni modèle, les seules cotes ne désignent rien d'utile.
+    const identifying = reasons.some((r) => r === 'Marque' || r.startsWith('Modèle'))
+    if (score > 0 && identifying) results.push({ frame, score: Math.min(100, score), reasons })
+  }
+
+  return results.sort((a, b) => b.score - a.score).slice(0, limit)
+}

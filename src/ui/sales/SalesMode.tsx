@@ -6,7 +6,7 @@
  * « Réglages IA », pas de menu lateral de back-office.
  */
 
-import { STAGES, useSaleStore, type SaleStage } from '@/state/saleStore'
+import { setStageOrder, stagesFor, useSaleStore, type SaleStage } from '@/state/saleStore'
 import { useSettingsStore } from '@/state/settingsStore'
 import { formatMoney } from '@/domain/pricing'
 import { StageAccueil } from './StageAccueil'
@@ -18,6 +18,7 @@ import { StageOptions } from './StageOptions'
 import { StageDeuxiemePaire } from './StageDeuxiemePaire'
 import { StageRecapitulatif } from './StageRecapitulatif'
 import { useSaleQuote } from './useSaleQuote'
+import { useEffect, useMemo } from 'react'
 import { cx } from '../shared/primitives'
 
 const VIEWS: Record<SaleStage, () => JSX.Element> = {
@@ -43,10 +44,17 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
   const client = useSaleStore((s) => s.client)
   const stores = useSettingsStore((s) => s.stores)
   const activeStoreId = useSettingsStore((s) => s.activeStoreId)
+  const stageOrder = useSettingsStore((s) => s.preferences.stageOrder)
+
+  // L'ordre choisi dans l'administration pilote la navigation.
+  const stages = useMemo(() => stagesFor(stageOrder as SaleStage[]), [stageOrder])
+  useEffect(() => {
+    setStageOrder(stages.map((s) => s.id))
+  }, [stages])
 
   const { priced } = useSaleQuote()
   const View = VIEWS[stage]
-  const currentIndex = STAGES.findIndex((s) => s.id === stage)
+  const currentIndex = stages.findIndex((s) => s.id === stage)
   const store = stores.find((s) => s.id === activeStoreId)
   const clientName = [client.firstName, client.lastName].filter(Boolean).join(' ')
 
@@ -58,7 +66,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
           clientView && 'border-transparent',
         )}
       >
-        <div className="mx-auto flex w-full max-w-7xl items-center gap-4 px-6 py-3">
+        <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
           <button
             type="button"
             onClick={() => setStage('accueil')}
@@ -74,8 +82,8 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
           </button>
 
           {!clientView && (
-            <nav className="ml-2 hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto lg:flex">
-              {STAGES.map((s, i) => (
+            <nav className="ml-2 hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto xl:flex">
+              {stages.map((s, i) => (
                 <button
                   key={s.id}
                   type="button"
@@ -128,10 +136,33 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
         </div>
 
         {!clientView && (
+          <div className="flex items-center gap-2 overflow-x-auto px-4 pb-2 xl:hidden">
+            {stages.map((s, i) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStage(s.id)}
+                className={cx(
+                  'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-colors',
+                  stage === s.id
+                    ? 'bg-white/10 text-ivory'
+                    : i < currentIndex
+                      ? 'text-ink-300'
+                      : 'text-ink-500',
+                )}
+              >
+                <span className="num mr-1.5 text-ink-500">{i + 1}</span>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!clientView && (
           <div className="h-px w-full bg-white/5">
             <div
               className="h-px bg-brass-500 transition-[width] duration-500 ease-swift"
-              style={{ width: `${((currentIndex + 1) / STAGES.length) * 100}%` }}
+              style={{ width: `${((currentIndex + 1) / stages.length) * 100}%` }}
             />
           </div>
         )}
@@ -165,8 +196,11 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
       </main>
 
       {!clientView && (
-        <footer className="border-t border-white/6 px-6 py-3">
-          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4">
+        <footer
+          className="border-t border-white/6 px-4 py-3 sm:px-6"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        >
+          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3">
             <button
               type="button"
               className="btn-quiet text-xs"
@@ -175,13 +209,13 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
             >
               ← Précédent
             </button>
-            <span className="text-2xs text-ink-500">
+            <span className="hidden text-2xs text-ink-500 sm:block">
               Toutes les étapes marquées d’un point sont facultatives.
             </span>
             <button
               type="button"
               className="btn-quiet text-xs"
-              disabled={currentIndex === STAGES.length - 1}
+              disabled={currentIndex === stages.length - 1}
               onClick={() => useSaleStore.getState().next()}
             >
               Suivant →

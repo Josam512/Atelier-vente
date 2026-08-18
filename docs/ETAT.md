@@ -54,6 +54,34 @@
 - Lecture de fichiers OMA/VCA, aperçu du contour, formes génériques.
 - Liaison forme / référence monture.
 
+**Caméra et reconnaissance**
+- Reconnaissance de texte locale, moteur auto-hébergé chargé à la demande.
+- Ordonnance : photo ou import, extraction OD/OG sphère, cylindre, axe,
+  addition, niveau de confiance et ligne source, report sur confirmation.
+- Branche de monture : extraction marque, référence, coloris et cotes gravées,
+  rapprochement avec le catalogue montures, report des côtes.
+- Tolérance aux confusions d'OCR : O/zéro, l/un, S/cinq, carré gravé lu zéro.
+- Texte reconnu consultable, pour comprendre un échec.
+
+**Décomposition des prix**
+- Prix du verre nu, de l'amincissement et du traitement déduits des écarts de
+  tarif au sein d'une même gamme, chacun éditable individuellement.
+- Fiabilité annoncée : nombre de comparaisons, écart constaté, et signalement
+  quand le catalogue ne permet pas de conclure.
+- Répartition inverse : d'un prix de vente cible vers des postes cohérents,
+  selon ce que l'opticien veut mettre en avant.
+
+**Ordre du parcours**
+- Étapes du dossier et blocs du choix de verre réordonnables dans
+  l'administration, appliqués immédiatement en mode vente.
+- Le filtrage ne dépend plus de l'ordre : chaque bloc calcule ses options à
+  partir des autres choix déjà faits.
+
+**Montures**
+- Import EDI .CM : marque, modèle, coloris, côte A, pont, branche, EAN, tarif,
+  photo. Absence de côte B signalée à l'import.
+- Recherche par modèle, référence ou code-barres, qui remplit les cotes.
+
 **Preview**
 - Build en fichier HTML unique, ouvrable sans serveur, avec 4 418 références
   de démonstration embarquées (gzip + base64).
@@ -81,6 +109,18 @@
   saisie ; les valeurs sont confirmées par l'opticien. Un service externe se
   branche dans les réglages. L'ordonnance étant une donnée de santé, l'image
   peut être effacée dès la validation.
+
+## Limites connues
+
+- **La reconnaissance a besoin d'un serveur.** Le moteur se charge depuis
+  l'application ; un fichier HTML ouvert seul ne peut pas l'utiliser. L'écran
+  l'explique et la saisie manuelle prend le relais.
+- **La côte B n'est pas fournie par tous les monturiers.** Safilo ne la
+  déclare pas. Sans elle, le diamètre utile ne peut pas être déduit des seules
+  cotes boxing : il faut la saisir, ou importer un fichier de forme.
+- **Le catalogue montures ne contient pas de contour.** Rechercher un modèle
+  remplit les cotes et la photo ; la forme vient d'un fichier OMA importé, ou
+  d'une forme générique.
 
 ## Approximations assumées
 

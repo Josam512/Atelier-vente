@@ -5,7 +5,7 @@
 
 import { NEED_OPTIONS } from '@/domain/recommendation'
 import { useSaleStore } from '@/state/saleStore'
-import { cx } from '../shared/primitives'
+import { NumberField, cx } from '../shared/primitives'
 
 export function StageAccueil() {
   const client = useSaleStore((s) => s.client)
@@ -18,7 +18,7 @@ export function StageAccueil() {
     })
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 py-10 sm:py-16">
+    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-16">
       <div className="stack-fade">
         <span className="eyebrow">Nouveau dossier</span>
         <h1 className="display-1 mt-3 max-w-2xl text-ivory">
@@ -60,13 +60,12 @@ export function StageAccueil() {
             <label className="field-label" htmlFor="age">
               Âge
             </label>
-            <input
+            <NumberField
               id="age"
-              className="field num"
-              inputMode="numeric"
-              value={client.age ?? ''}
               placeholder="—"
-              onChange={(e) => setClient({ age: e.target.value === '' ? null : Number(e.target.value) })}
+              suffix="ans"
+              value={client.age}
+              onChange={(age) => setClient({ age })}
             />
             <p className="mt-1.5 text-xs text-ink-400">
               Détermine si une recommandation a du sens : un enfant n’est pas un presbyte.
@@ -76,7 +75,7 @@ export function StageAccueil() {
 
         <div className="mt-10">
           <span className="eyebrow">Comment se passe sa journée&nbsp;?</span>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {NEED_OPTIONS.map((need) => {
               const selected = client.needs.includes(need.id)
               return (

@@ -153,3 +153,40 @@ exclusions teinte contre traitement.
 Quelques champs de la fiche `10` conservent une signification incertaine et ne
 sont pas exploités plutôt que devinés : champs 12, 25 à 28, 31 à 33, 36 à 42.
 Ils n'affectent ni la classification, ni le tarif, ni les compatibilités.
+
+
+# Le format montures .CM
+
+Relevé sur le catalogue Safilo France (`SAF_STD_FR.CM`, version `V11R18.1`,
+14 939 références, 25 marques). Format distinct de l'ALF/CV des verriers :
+moteur d'import séparé.
+
+| Type | Contenu |
+| --- | --- |
+| `00` | en-tête : version, date, libellé, devise, nombre annoncé |
+| `01` | fournisseur |
+| `02` | distributeur |
+| `31` | fiche monture |
+| `99` | fin de fichier |
+
+## `31` — fiche monture
+
+| Champ | Contenu |
+| --- | --- |
+| 3 | Référence complète, modèle + coloris + taille concaténés |
+| 4 | Code article fournisseur |
+| 7 / 8 | UPC et EAN 13 |
+| 10 | Marque |
+| 15 | Modèle |
+| 16 / 17 | Libellé et code coloris |
+| **18** | **Calibre, c'est-à-dire la côte A** |
+| 19 | Côte B — **non renseignée par Safilo** |
+| **20** | **Pont (DBL)** |
+| 21 | Diamètre effectif — non renseigné |
+| 22 | Longueur de branche |
+| **41** | **Prix, exprimé en centimes** |
+| 47 | URL de la photo fournisseur |
+| 52 / 53 | Période de validité |
+
+Aucun contour de forme n'est transporté par ce format : la géométrie du
+calibre relève d'un fichier OMA/VCA ou d'une base de formes sous licence.

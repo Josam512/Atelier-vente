@@ -7,7 +7,7 @@
  * laboratoire.
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   INDEX_LABELS,
   INDEX_PITCH,
@@ -26,7 +26,7 @@ import { recommend, FREE_EXPLORATION_MESSAGE } from '@/domain/recommendation'
 import { compareIndexes, effectiveDiameterFromBoxing } from '@/domain/thickness'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSaleStore } from '@/state/saleStore'
-import { useSettingsStore } from '@/state/settingsStore'
+import { useSettingsStore, type LensStepId } from '@/state/settingsStore'
 import { EmptyState, Notice, Pill } from '../shared/primitives'
 
 const FAMILY_ICONS: Record<SalesFamily, string> = {
@@ -59,43 +59,77 @@ export function StageVerres() {
   const selectProduct = useSaleStore((s) => s.selectProduct)
   const next = useSaleStore((s) => s.next)
 
+  const lensStepOrder = useSettingsStore((s) => s.preferences.lensStepOrder)
   const [labId, setLabId] = useState<string>(() => labs[0]?.id ?? '')
-  const [family, setFamily] = useState<SalesFamily | null>(null)
-  const [tier, setTier] = useState<Tier | null>(null)
-  const [gamme, setGamme] = useState<string | null>(null)
-  const [index, setIndex] = useState<number | null>(null)
+  const [selection, setSelection] = useState<{
+    famille: SalesFamily | null
+    niveau: Tier | null
+    gamme: string | null
+    indice: number | null
+  }>({ famille: null, niveau: null, gamme: null, indice: null })
+
+  const family = selection.famille
+  const tier = selection.niveau
+  const gamme = selection.gamme
+  const index = selection.indice
+
+  /**
+   * Les blocs étant réordonnables, aucun ne peut supposer qu'un autre a déjà
+   * répondu. Chacun calcule donc ses options sur le catalogue filtré par tous
+   * les *autres* choix : ce qui reste affiché est toujours réellement
+   * atteignable, quel que soit l'ordre de présentation.
+   */
+  const poolExcluding = useCallback(
+    (ignore: LensStepId | null) =>
+      products.filter((p) => {
+        if (p.labId !== labId || !p.active) return false
+        if (ignore !== 'famille' && selection.famille && familyOf(p) !== selection.famille) return false
+        if (ignore !== 'niveau' && selection.niveau && tierOf(p) !== selection.niveau) return false
+        if (ignore !== 'gamme' && selection.gamme && (p.family ?? 'Autres') !== selection.gamme) return false
+        if (ignore !== 'indice' && selection.indice != null && p.index !== selection.indice) return false
+        return true
+      }),
+    [products, labId, selection],
+  )
+
+  /**
+   * Choisir une valeur, ou la retirer si on reclique dessus. Si la combinaison
+   * obtenue ne correspond plus à aucune référence, les autres critères sont
+   * libérés : le dernier choix de l'opticien prime, l'écran ne se vide jamais.
+   */
+  const choose = (key: LensStepId, value: SalesFamily | Tier | string | number | null) =>
+    setSelection((current) => {
+      const next = { ...current, [key]: current[key] === value ? null : value }
+      const reachable = products.some((p) => {
+        if (p.labId !== labId || !p.active) return false
+        if (next.famille && familyOf(p) !== next.famille) return false
+        if (next.niveau && tierOf(p) !== next.niveau) return false
+        if (next.gamme && (p.family ?? 'Autres') !== next.gamme) return false
+        if (next.indice != null && p.index !== next.indice) return false
+        return true
+      })
+      if (reachable) return next
+      return { famille: null, niveau: null, gamme: null, indice: null, [key]: next[key] }
+    })
 
   const advice = useMemo(() => recommend(client, prescription), [client, prescription])
   const power = maxAbsPower(prescription)
 
-  const labProducts = useMemo(
-    () => products.filter((p) => p.labId === labId && p.active),
-    [products, labId],
-  )
-
-  const familyProducts = useMemo(
-    () => (family ? labProducts.filter((p) => familyOf(p) === family) : []),
-    [labProducts, family],
-  )
+  const familyPool = useMemo(() => poolExcluding('famille'), [poolExcluding])
+  const tierPool = useMemo(() => poolExcluding('niveau'), [poolExcluding])
+  const gammePool = useMemo(() => poolExcluding('gamme'), [poolExcluding])
+  const indexPool = useMemo(() => poolExcluding('indice'), [poolExcluding])
 
   const availableTiers = useMemo(() => {
     const set = new Set<Tier>()
-    for (const p of familyProducts) set.add(tierOf(p))
+    for (const p of tierPool) set.add(tierOf(p))
     return (['essentiel', 'confort', 'premium'] as Tier[]).filter((t) => set.has(t))
-  }, [familyProducts])
+  }, [tierPool])
 
-  const tierProducts = useMemo(
-    () => (tier ? familyProducts.filter((p) => tierOf(p) === tier) : familyProducts),
-    [familyProducts, tier],
-  )
-
-  /**
-   * Gammes disponibles au niveau retenu. C'est ce que le client choisit :
-   * une gamme, pas une reference parmi six mille.
-   */
+  /** Gammes proposables : le client choisit une gamme, pas une référence. */
   const availableGammes = useMemo(() => {
     const map = new Map<string, { name: string; count: number; products: LensProduct[] }>()
-    for (const p of tierProducts) {
+    for (const p of gammePool) {
       const key = p.family ?? 'Autres'
       const row = map.get(key) ?? { name: key, count: 0, products: [] }
       row.count++
@@ -103,23 +137,18 @@ export function StageVerres() {
       map.set(key, row)
     }
     return [...map.values()].sort((a, b) => b.count - a.count)
-  }, [tierProducts])
-
-  const gammeProducts = useMemo(
-    () => (gamme ? tierProducts.filter((p) => (p.family ?? 'Autres') === gamme) : tierProducts),
-    [tierProducts, gamme],
-  )
+  }, [gammePool])
 
   const availableIndexes = useMemo(() => {
     const set = new Set<number>()
-    for (const p of gammeProducts) if (p.index != null) set.add(p.index)
+    for (const p of indexPool) if (p.index != null) set.add(p.index)
     return [...set].sort((a, b) => a - b)
-  }, [gammeProducts])
+  }, [indexPool])
 
-  const candidates = useMemo(() => {
-    const list = index == null ? gammeProducts : gammeProducts.filter((p) => p.index === index)
-    return list.slice().sort((a, b) => (a.listPriceHt ?? 1e9) - (b.listPriceHt ?? 1e9))
-  }, [gammeProducts, index])
+  const candidates = useMemo(
+    () => poolExcluding(null).slice().sort((a, b) => (a.listPriceHt ?? 1e9) - (b.listPriceHt ?? 1e9)),
+    [poolExcluding],
+  )
 
   const priceOf = (product: LensProduct) => {
     const r = computePrice(
@@ -138,7 +167,7 @@ export function StageVerres() {
 
   /** Prix d'appel par niveau : la carte annonce « à partir de ». */
   const tierPrice = (t: Tier) => {
-    const prices = familyProducts
+    const prices = tierPool
       .filter((p) => tierOf(p) === t)
       .map(priceOf)
       .filter((v): v is number => v != null)
@@ -159,7 +188,7 @@ export function StageVerres() {
 
   if (!labs.length) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-6 py-20">
+      <div className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
         <EmptyState
           icon="⊘"
           title="Aucun catalogue chargé"
@@ -169,45 +198,17 @@ export function StageVerres() {
     )
   }
 
-  return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-10 sm:py-14">
-      <div className="stack-fade">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="eyebrow">Équipement {activeEquipment}</span>
-            <h1 className="display-1 mt-3 text-ivory">
-              {family ? SALES_FAMILY_LABELS[family] : 'Quel type de vision ?'}
-            </h1>
-          </div>
-          {labs.length > 1 && (
-            <select className="field w-52" value={labId} onChange={(e) => setLabId(e.target.value)}>
-              {labs.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        {advice.confidence === 'aucune' ? (
-          <div className="mt-5 max-w-3xl">
-            <Notice tone="info">{FREE_EXPLORATION_MESSAGE}</Notice>
-          </div>
-        ) : (
-          <div className="mt-5 max-w-3xl space-y-2">
-            {advice.arguments.slice(0, 2).map((a) => (
-              <p key={a} className="text-sm leading-relaxed text-ink-200">
-                {a}
-              </p>
-            ))}
-          </div>
-        )}
-
-        {/* 1. Famille */}
-        <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+  /**
+   * Chaque bloc est rendu à la demande, dans l'ordre configuré. Un bloc dont
+   * les options ne dépendent pas encore d'un choix reste utilisable : c'est ce
+   * qui permet de commencer par l'amincissement plutôt que par la famille.
+   */
+  const blockRenderers: Record<LensStepId, () => JSX.Element | null> = {
+    famille: () =>
+      true ? (
+<div className="mt-9 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
           {(Object.keys(SALES_FAMILY_LABELS) as SalesFamily[]).map((f) => {
-            const count = labProducts.filter((p) => familyOf(p) === f).length
+            const count = familyPool.filter((p) => familyOf(p) === f).length
             const isAdvised = advice.confidence !== 'aucune' && advice.family === f
             return (
               <button
@@ -215,12 +216,7 @@ export function StageVerres() {
                 type="button"
                 disabled={count === 0}
                 data-selected={family === f}
-                onClick={() => {
-                  setFamily(f)
-                  setTier(null)
-                  setGamme(null)
-                  setIndex(null)
-                }}
+                onClick={() => choose('famille', f)}
                 className="choice-card min-h-[164px] disabled:opacity-30"
               >
                 {isAdvised && (
@@ -236,12 +232,12 @@ export function StageVerres() {
             )
           })}
         </div>
-
-        {/* 2. Niveau de gamme */}
-        {family && availableTiers.length > 0 && (
+      ) : null,
+    niveau: () =>
+      availableTiers.length > 0 ? (
           <section className="mt-12">
             <span className="eyebrow">Quel niveau de confort&nbsp;?</span>
-            <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
               {availableTiers.map((t) => {
                 const from = tierPrice(t)
                 return (
@@ -249,11 +245,7 @@ export function StageVerres() {
                     key={t}
                     type="button"
                     data-selected={tier === t}
-                    onClick={() => {
-                      setTier(t)
-                      setGamme(null)
-                      setIndex(null)
-                    }}
+                    onClick={() => choose('niveau', t)}
                     className="choice-card min-h-[180px] p-6"
                   >
                     {t === 'premium' && (
@@ -273,13 +265,12 @@ export function StageVerres() {
               })}
             </div>
           </section>
-        )}
-
-        {/* 3. Gamme du laboratoire */}
-        {family && availableGammes.length > 1 && (
+      ) : null,
+    gamme: () =>
+      availableGammes.length > 1 ? (
           <section className="mt-12">
             <span className="eyebrow">Quelle gamme&nbsp;?</span>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {availableGammes.slice(0, 9).map((g) => {
                 const prices = g.products.map(priceOf).filter((v): v is number => v != null)
                 const from = prices.length ? Math.min(...prices) : null
@@ -289,10 +280,7 @@ export function StageVerres() {
                     key={g.name}
                     type="button"
                     data-selected={gamme === g.name}
-                    onClick={() => {
-                      setGamme(g.name)
-                      setIndex(null)
-                    }}
+                    onClick={() => choose('gamme', g.name)}
                     className="choice-card min-h-[140px] p-5"
                   >
                     <span className="font-display text-lg text-ivory">{g.name}</span>
@@ -310,10 +298,9 @@ export function StageVerres() {
               })}
             </div>
           </section>
-        )}
-
-        {/* 4. Indice, avec le gain d'epaisseur reel */}
-        {family && availableIndexes.length > 0 && (
+      ) : null,
+    indice: () =>
+      availableIndexes.length > 0 ? (
           <section className="mt-12">
             <span className="eyebrow">Quelle finesse de verre&nbsp;?</span>
             {power == null && (
@@ -322,7 +309,7 @@ export function StageVerres() {
                 disponibles librement.
               </p>
             )}
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {availableIndexes.map((i) => {
                 const row = thickness?.find((t) => t.index === i)
                 const advised = advice.suggestedIndexes[0] === i
@@ -331,7 +318,7 @@ export function StageVerres() {
                     key={i}
                     type="button"
                     data-selected={index === i}
-                    onClick={() => setIndex(i)}
+                    onClick={() => choose('indice', i)}
                     className="choice-card min-h-[150px] p-5"
                   >
                     {advised && (
@@ -366,7 +353,48 @@ export function StageVerres() {
               </p>
             )}
           </section>
+      ) : null,
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
+      <div className="stack-fade">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <span className="eyebrow">Équipement {activeEquipment}</span>
+            <h1 className="display-1 mt-3 text-ivory">
+              {family ? SALES_FAMILY_LABELS[family] : 'Quel type de vision ?'}
+            </h1>
+          </div>
+          {labs.length > 1 && (
+            <select className="field w-52" value={labId} onChange={(e) => setLabId(e.target.value)}>
+              {labs.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {advice.confidence === 'aucune' ? (
+          <div className="mt-5 max-w-3xl">
+            <Notice tone="info">{FREE_EXPLORATION_MESSAGE}</Notice>
+          </div>
+        ) : (
+          <div className="mt-5 max-w-3xl space-y-2">
+            {advice.arguments.slice(0, 2).map((a) => (
+              <p key={a} className="text-sm leading-relaxed text-ink-200">
+                {a}
+              </p>
+            ))}
+          </div>
         )}
+
+        {/* Les blocs de choix, dans l'ordre décidé par l'opticien. */}
+        {lensStepOrder.map((step) => (
+          <div key={step}>{blockRenderers[step]()}</div>
+        ))}
 
         {/* 5. Reference retenue */}
         {family && (
@@ -389,7 +417,7 @@ export function StageVerres() {
                 niveau ou l’indice.
               </p>
             ) : (
-              <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {candidates.slice(0, 12).map((p) => {
                   const price = priceOf(p)
                   const selected = equipment?.productId === p.id

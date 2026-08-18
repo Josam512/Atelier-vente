@@ -73,7 +73,7 @@ export function StageDeuxiemePaire() {
 
   if (!firstProduct) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-6 py-20">
+      <div className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
         <EmptyState
           icon="◎"
           title="Le premier équipement d’abord"
@@ -84,7 +84,7 @@ export function StageDeuxiemePaire() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
         <h1 className="display-1 mt-3 text-ivory">Une deuxième paire&nbsp;?</h1>

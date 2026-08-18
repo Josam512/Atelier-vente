@@ -1,7 +1,7 @@
 /** Mesures : saisie manuelle, aucune obligation, tout peut rester vide. */
 
 import { useSaleStore } from '@/state/saleStore'
-import { Notice } from '../shared/primitives'
+import { Notice, NumberField } from '../shared/primitives'
 
 const FIELDS: Array<{ key: keyof ReturnType<typeof useSaleStore.getState>['measurements']; label: string; unit: string; hint?: string }> = [
   { key: 'pdTotal', label: 'Écart pupillaire total', unit: 'mm' },
@@ -20,7 +20,7 @@ export function StageMesures() {
   const next = useSaleStore((s) => s.next)
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
         <h1 className="display-1 mt-3 text-ivory">Ses mesures</h1>
@@ -29,26 +29,16 @@ export function StageMesures() {
           normalement.
         </p>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {FIELDS.map((f) => (
             <div key={String(f.key)}>
               <label className="field-label">{f.label}</label>
-              <div className="relative">
-                <input
-                  className="field num pr-10"
-                  inputMode="decimal"
-                  placeholder="—"
-                  value={measurements[f.key] ?? ''}
-                  onChange={(e) =>
-                    setMeasurements({
-                      [f.key]: e.target.value === '' ? null : Number(e.target.value.replace(',', '.')),
-                    })
-                  }
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-400">
-                  {f.unit}
-                </span>
-              </div>
+              <NumberField
+                placeholder="—"
+                suffix={f.unit}
+                value={measurements[f.key] ?? null}
+                onChange={(v) => setMeasurements({ [f.key]: v })}
+              />
               {f.hint && <p className="mt-1 text-xs text-ink-400">{f.hint}</p>}
             </div>
           ))}

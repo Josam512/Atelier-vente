@@ -72,12 +72,12 @@
   }
 
   .display-1 {
-    @apply font-display text-4xl leading-[1.08] tracking-[-0.015em] sm:text-5xl lg:text-6xl;
+    @apply font-display text-3xl leading-[1.1] tracking-[-0.015em] sm:text-5xl lg:text-6xl;
     font-weight: 400;
   }
 
   .display-2 {
-    @apply font-display text-2xl leading-[1.15] tracking-[-0.01em] sm:text-3xl;
+    @apply font-display text-xl leading-[1.2] tracking-[-0.01em] sm:text-3xl;
     font-weight: 400;
   }
 
@@ -116,7 +116,7 @@
   }
 
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-full px-5 py-2.5
+    @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-full px-5 py-2.5
            text-sm font-medium transition-all duration-200 ease-swift
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
            focus-visible:ring-offset-ink-950 disabled:pointer-events-none disabled:opacity-40;
@@ -136,7 +136,7 @@
   }
 
   .field {
-    @apply w-full rounded-lg border border-white/10 bg-ink-900/80 px-3 py-2.5 text-sm text-ivory
+    @apply w-full min-h-[44px] rounded-lg border border-white/10 bg-ink-900/80 px-3 py-2.5 text-base text-ivory sm:text-sm
            placeholder:text-ink-400 transition-colors
            focus:border-brass-500/60 focus:outline-none focus:ring-1 focus:ring-brass-500/40;
   }
@@ -156,13 +156,13 @@
   }
 
   .console-field {
-    @apply w-full rounded-md border border-console-line bg-white px-2.5 py-1.5 text-sm text-console-text
+    @apply w-full rounded-md border border-console-line bg-white px-2.5 py-1.5 text-base text-console-text sm:text-sm
            transition-colors placeholder:text-console-mute
            focus:border-console-accent focus:outline-none focus:ring-1 focus:ring-console-accent/30;
   }
 
   .console-btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-md border border-console-line
+    @apply inline-flex min-h-[38px] select-none items-center justify-center gap-2 rounded-md border border-console-line
            bg-white px-3 py-1.5 text-sm font-medium text-console-text transition-colors
            hover:bg-console-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-console-accent/40
            disabled:pointer-events-none disabled:opacity-40;

@@ -12,6 +12,7 @@ import { AdminDashboard } from './AdminDashboard'
 import { AdminCatalogues } from './AdminCatalogues'
 import { AdminProduits } from './AdminProduits'
 import { AdminRemises } from './AdminRemises'
+import { AdminDecomposition } from './AdminDecomposition'
 import { AdminSupplements } from './AdminSupplements'
 import { AdminOffres } from './AdminOffres'
 import { AdminParcours } from './AdminParcours'
@@ -26,6 +27,7 @@ type Section =
   | 'catalogues'
   | 'produits'
   | 'remises'
+  | 'decomposition'
   | 'supplements'
   | 'offres'
   | 'parcours'
@@ -42,6 +44,7 @@ const SECTIONS: Array<{ id: Section; label: string; icon: string; group: string 
   { id: 'supplements', label: 'Traitements & teintes', icon: '◐', group: 'Catalogues' },
   { id: 'montures', label: 'Montures & formes', icon: '⌾', group: 'Catalogues' },
   { id: 'remises', label: 'Remises & coefficients', icon: '%', group: 'Commerce' },
+  { id: 'decomposition', label: 'Décomposition des prix', icon: '⧉', group: 'Commerce' },
   { id: 'offres', label: 'Offres & deuxième paire', icon: '✦', group: 'Commerce' },
   { id: 'parcours', label: 'Parcours de vente', icon: '⇉', group: 'Commerce' },
   { id: 'medias', label: 'Médiathèque', icon: '▣', group: 'Commerce' },
@@ -53,6 +56,7 @@ const VIEWS: Record<Section, () => JSX.Element> = {
   catalogues: AdminCatalogues,
   produits: AdminProduits,
   remises: AdminRemises,
+  decomposition: AdminDecomposition,
   supplements: AdminSupplements,
   offres: AdminOffres,
   parcours: AdminParcours,

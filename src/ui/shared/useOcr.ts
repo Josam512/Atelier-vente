@@ -1,0 +1,95 @@
+/**
+ * Moteur de reconnaissance de texte, chargé à la demande.
+ *
+ * Le cœur de vente doit rester instantané : le moteur — près de six
+ * mégaoctets — n'est téléchargé qu'au premier usage réel de l'appareil photo,
+ * et jamais au démarrage.
+ *
+ * Tout se passe sur le poste : l'image ne quitte pas le navigateur, aucune
+ * requête n'est faite vers un service tiers.
+ */
+
+import { useCallback, useRef, useState } from 'react'
+
+export type OcrStatus = 'inactif' | 'chargement' | 'analyse' | 'pret' | 'indisponible'
+
+export interface OcrState {
+  status: OcrStatus
+  progress: number
+  error: string | null
+}
+
+/** Emplacement des ressources auto-hébergées, servies par l'application. */
+const assetBase = () => {
+  const base = import.meta.env.BASE_URL || '/'
+  return `${base.endsWith('/') ? base : `${base}/`}ocr`
+}
+
+type Worker = {
+  recognize: (image: unknown) => Promise<{ data: { text: string; confidence: number } }>
+  terminate: () => Promise<unknown>
+}
+
+export function useOcr() {
+  const [state, setState] = useState<OcrState>({ status: 'inactif', progress: 0, error: null })
+  const workerRef = useRef<Worker | null>(null)
+
+  const ensureWorker = useCallback(async (): Promise<Worker> => {
+    if (workerRef.current) return workerRef.current
+    setState({ status: 'chargement', progress: 0, error: null })
+
+    const { createWorker } = await import('tesseract.js')
+    const base = assetBase()
+    const worker = (await createWorker('eng', 1, {
+      workerPath: `${base}/worker.min.js`,
+      corePath: base,
+      langPath: base,
+      // Les données sont livrées compressées avec l'application.
+      gzip: true,
+      logger: (m: { status: string; progress: number }) => {
+        if (m.status === 'recognizing text') {
+          setState((s) => ({ ...s, status: 'analyse', progress: Math.round(m.progress * 100) }))
+        } else {
+          setState((s) => ({ ...s, status: 'chargement', progress: Math.round(m.progress * 100) }))
+        }
+      },
+    })) as unknown as Worker
+
+    workerRef.current = worker
+    return worker
+  }, [])
+
+  /** Reconnaît le texte d'une image. Renvoie null si le moteur est inaccessible. */
+  const recognize = useCallback(
+    async (image: Blob | string): Promise<{ text: string; confidence: number } | null> => {
+      try {
+        const worker = await ensureWorker()
+        setState((s) => ({ ...s, status: 'analyse', progress: 0, error: null }))
+        const result = await worker.recognize(image)
+        setState({ status: 'pret', progress: 100, error: null })
+        return { text: result.data.text, confidence: result.data.confidence }
+      } catch (error) {
+        setState({
+          status: 'indisponible',
+          progress: 0,
+          error:
+            error instanceof Error && /fetch|network|load|404/i.test(error.message)
+              ? "Reconnaissance indisponible ici : le moteur se charge depuis le serveur de l'application, ce qu'un fichier HTML ouvert seul ne permet pas. Elle fonctionne dès que l'application est servie — « npm run dev -- --host » puis l'adresse du poste depuis le téléphone, ou l'installation en boutique. La saisie manuelle reste disponible."
+              : error instanceof Error
+                ? error.message
+                : String(error),
+        })
+        return null
+      }
+    },
+    [ensureWorker],
+  )
+
+  const release = useCallback(async () => {
+    await workerRef.current?.terminate()
+    workerRef.current = null
+    setState({ status: 'inactif', progress: 0, error: null })
+  }, [])
+
+  return { state, recognize, release }
+}

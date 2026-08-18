@@ -14,6 +14,10 @@ npm install
 npm run dev
 ```
 
+`npm install` installe aussi le moteur de reconnaissance dans `public/ocr`, en
+le copiant depuis les paquets npm verrouillés. Ces dix mégaoctets ne sont pas
+versionnés ; pour les réinstaller seuls : `npm run setup:ocr`.
+
 Puis, dans l'application : **Administration → Laboratoires & EDI → Importer un
 catalogue EDI**, et choisissez le fichier livré par votre verrier
 (`ALF_STD_FR.CV.txt` pour Shamir France).
@@ -63,6 +67,35 @@ reste interne : prix d'achat, marges, notes.
 **Administration** — catalogues, prix, remises, offres, parcours, montures,
 médias, réglages. Espace séparé, verrouillable par code.
 
+## Lecture par la caméra
+
+Deux endroits où photographier remplace la saisie. La reconnaissance tourne
+**entièrement sur le poste** : l'image ne quitte pas le navigateur, aucun
+service tiers n'est appelé. Le moteur, environ six mégaoctets, n'est chargé
+qu'au premier usage réel.
+
+**L'ordonnance.** Le bouton est en tête d'étape, avant le tableau de saisie.
+Les valeurs lues sont affichées avec leur niveau de confiance et la ligne dont
+elles proviennent ; rien n'est reporté sans un clic. Un dépliant « voir le
+texte reconnu » montre exactement ce que la machine a lu, pour comprendre un
+échec plutôt que le subir.
+
+**L'intérieur de branche.** Marque, référence, coloris et cotes gravées sont
+extraits, puis confrontés au catalogue montures. Le résultat indique ce qui a
+concordé — marque, modèle, calibre, pont, coloris — et son degré de certitude.
+Un code-barres lisible l'emporte sur tout le reste. Même sans référence
+trouvée, les cotes lues sont reportées.
+
+L'OCR encaisse les confusions habituelles : `O` pour zéro, `l` pour un,
+`0G` pour `OG`, et le carré gravé entre les cotes rendu par un zéro
+(« 52▫18 » lu « 52018 »).
+
+**Une limite à connaître :** le moteur se charge depuis le serveur de
+l'application. Un fichier HTML ouvert seul, sans serveur, ne peut donc pas
+l'utiliser — l'écran le dit et la saisie manuelle prend le relais. Pour
+essayer depuis un téléphone : `npm run dev -- --host`, puis l'adresse du poste
+dans le navigateur du téléphone.
+
 ## Le parcours de vente
 
 1. **Le client** — prénom, nom, âge, besoins. Aucun nom prérempli.
@@ -83,6 +116,19 @@ Seules les étapes 1, 5 et 8 sont nécessaires. Les autres se sautent.
 correction, le logiciel ne recommande rien : il l'affiche explicitement plutôt
 que de prétendre qu'un progressif est « recommandé » à un enfant de cinq ans.
 
+## L'ordre du parcours vous appartient
+
+Tous les opticiens ne vendent pas dans le même ordre. Dans **Parcours de
+vente**, deux listes se réordonnent :
+
+- les **étapes du dossier** — la vue, les mesures, la monture, les verres, le
+  confort, la deuxième paire. L'accueil ouvre, le récapitulatif ferme ;
+- les **blocs du choix de verre** — type de vision, niveau de confort, gamme,
+  amincissement. Commencer par l'amincissement puis choisir la gamme fonctionne
+  exactement comme l'inverse : chaque bloc calcule ses options à partir de tous
+  les autres choix déjà faits, donc ce qui reste affiché est toujours réellement
+  disponible.
+
 ## Ce que le moteur EDI lit vraiment
 
 Testé sur le catalogue Shamir France livré avec le projet — 343 417 lignes,
@@ -97,6 +143,21 @@ Testé sur le catalogue Shamir France livré avec le projet — 343 417 lignes,
 | Associations verre / supplément avec leur majoration | 248 448 |
 | Incompatibilités entre suppléments | 3 319 |
 
+### Catalogues montures
+
+Moteur d'import distinct, comme prévu dès le départ. Le format `.CM` est
+reconnu seul ; un export tableur passe par une correspondance de colonnes que
+vous validez. Sur le catalogue Safilo France livré avec le projet — 14 939
+références, 25 marques — sont lus la marque, le modèle, le coloris et son code,
+la **côte A**, le **pont**, la longueur de branche, l'EAN, le tarif et la photo
+fournisseur.
+
+Ce catalogue **ne contient pas la côte B**, ni de contour de forme :
+l'application le signale à l'import plutôt que de laisser croire le contraire.
+La hauteur se saisit à la main, ou se déduit d'un fichier OMA importé.
+
+### Catalogues verres
+
 **Les tarifs sont dans le fichier.** Ils vivent dans l'enregistrement `12`,
 pas dans la fiche produit — une lecture naïve de la fiche `10` conclut à tort
 que le catalogue ne contient aucun prix. Le format est documenté dans
@@ -104,6 +165,31 @@ que le catalogue ne contient aucun prix. Le format est documenté dans
 
 Quand une donnée manque réellement, elle s'affiche « non renseigné ». Aucun
 tarif n'est inventé.
+
+## Décomposer un tarif « en bloc »
+
+Les verriers publient une référence par combinaison : « Autograph III 1.67
+Glacier+ UV » est un seul article, à un seul tarif. Impossible, en l'état, de
+dire au client ce que coûte l'amincissement, ni de tarifer un traitement
+séparément.
+
+L'application reconstitue la décomposition depuis le catalogue lui-même. Au
+sein d'une gamme, deux références qui ne diffèrent que par l'indice donnent le
+prix de l'amincissement ; deux qui ne diffèrent que par le traitement donnent
+le prix du traitement. Sur le catalogue Shamir, cela donne par exemple, pour
+Autograph III : verre nu 122 € HT, indice 1.60 +24 €, 1.67 +34 €, 1.74 +64 €,
+antireflet standard +16 €, premium +33,50 €, filtre lumière bleue +39,50 €.
+
+Chaque poste indique sur combien de comparaisons il repose, et **chacun reste
+modifiable individuellement**. Quand le catalogue ne permet pas de trancher —
+trop peu de références comparables, écarts contradictoires — le poste est
+marqué « à confirmer » plutôt qu'appliqué en silence.
+
+**Dans l'autre sens :** annoncez le prix auquel vous voulez vendre
+l'équipement complet, et l'application propose des répartitions tenables entre
+verre, amincissement et traitement — fidèle au catalogue, verre mis en avant,
+traitement mis en avant, amincissement mis en avant, ou traitement offert. Le
+total tombe juste au centime.
 
 ## Le moteur de prix
 

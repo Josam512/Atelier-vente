@@ -31,16 +31,43 @@ export type SaleStage =
   | 'deuxieme_paire'
   | 'recapitulatif'
 
-export const STAGES: Array<{ id: SaleStage; label: string; optional: boolean }> = [
-  { id: 'accueil', label: 'Le client', optional: false },
-  { id: 'correction', label: 'Sa vue', optional: true },
-  { id: 'mesures', label: 'Ses mesures', optional: true },
-  { id: 'monture', label: 'Sa monture', optional: true },
-  { id: 'verres', label: 'Ses verres', optional: false },
-  { id: 'options', label: 'Confort & protection', optional: true },
-  { id: 'deuxieme_paire', label: 'Deuxième paire', optional: true },
-  { id: 'recapitulatif', label: 'Récapitulatif', optional: false },
-]
+export const STAGE_LABELS: Record<SaleStage, { label: string; optional: boolean }> = {
+  accueil: { label: 'Le client', optional: false },
+  correction: { label: 'Sa vue', optional: true },
+  mesures: { label: 'Ses mesures', optional: true },
+  monture: { label: 'Sa monture', optional: true },
+  verres: { label: 'Ses verres', optional: false },
+  options: { label: 'Confort & protection', optional: true },
+  deuxieme_paire: { label: 'Deuxième paire', optional: true },
+  recapitulatif: { label: 'Récapitulatif', optional: false },
+}
+
+/**
+ * Le déroulé réel du dossier.
+ *
+ * L'accueil ouvre et le récapitulatif ferme : le reste se réordonne dans
+ * l'administration, parce que tous les opticiens ne vendent pas dans le même
+ * ordre.
+ */
+export function stagesFor(order: SaleStage[]): Array<{ id: SaleStage; label: string; optional: boolean }> {
+  const middle = order.filter((id) => id !== 'accueil' && id !== 'recapitulatif')
+  return (['accueil', ...middle, 'recapitulatif'] as SaleStage[]).map((id) => ({
+    id,
+    ...STAGE_LABELS[id],
+  }))
+}
+
+/** Ordre par défaut, utilisé tant que l'opticien n'a rien changé. */
+export const STAGES = stagesFor([
+  'accueil',
+  'correction',
+  'mesures',
+  'monture',
+  'verres',
+  'options',
+  'deuxieme_paire',
+  'recapitulatif',
+])
 
 export interface Measurements {
   pdTotal: number | null
@@ -121,6 +148,8 @@ interface SaleState {
   previous: () => void
   setClient: (patch: Partial<ClientProfile>) => void
   setEye: (eye: 'od' | 'og', patch: Partial<EyeRx>) => void
+  /** Remplace la prescription d'origine, par exemple après lecture d'une ordonnance. */
+  setPrescription: (rx: Prescription) => void
   copyEye: (from: 'od' | 'og') => void
   applyCylinderMode: (mode: CylinderMode) => void
   setPrescriptionImage: (dataUrl: string | null) => void
@@ -145,7 +174,12 @@ const emptyEquipments = (): EquipmentSelection[] => [
   { rank: 1, label: 'Équipement principal', supplementCodes: [], frame: emptyFrame() },
 ]
 
-const STAGE_ORDER = STAGES.map((s) => s.id)
+/** Ordre courant, tenu à jour par la coquille de vente. */
+let stageOrder: SaleStage[] = STAGES.map((s) => s.id)
+
+export function setStageOrder(order: SaleStage[]): void {
+  stageOrder = order
+}
 
 export const useSaleStore = create<SaleState>((set, get) => ({
   stage: 'accueil',
@@ -163,13 +197,13 @@ export const useSaleStore = create<SaleState>((set, get) => ({
   setStage: (stage) => set({ stage }),
 
   next: () => {
-    const i = STAGE_ORDER.indexOf(get().stage)
-    if (i < STAGE_ORDER.length - 1) set({ stage: STAGE_ORDER[i + 1] })
+    const i = stageOrder.indexOf(get().stage)
+    if (i >= 0 && i < stageOrder.length - 1) set({ stage: stageOrder[i + 1] })
   },
 
   previous: () => {
-    const i = STAGE_ORDER.indexOf(get().stage)
-    if (i > 0) set({ stage: STAGE_ORDER[i - 1] })
+    const i = stageOrder.indexOf(get().stage)
+    if (i > 0) set({ stage: stageOrder[i - 1] })
   },
 
   setClient: (patch) => set({ client: { ...get().client, ...patch } }),
@@ -178,6 +212,8 @@ export const useSaleStore = create<SaleState>((set, get) => ({
     const rx = { ...get().prescription, [eye]: { ...get().prescription[eye], ...patch } }
     set({ prescription: rx, originalPrescription: { ...get().originalPrescription, [eye]: { ...rx[eye] } } })
   },
+
+  setPrescription: (rx) => set({ prescription: rx, originalPrescription: rx }),
 
   copyEye: (from) => {
     const rx = get().prescription

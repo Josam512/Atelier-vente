@@ -5,12 +5,15 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { searchFrames } from '@/domain/frames'
+import { matchFrames, readFrameText, type FrameMatch } from '@/domain/ocr/frame'
+import { CameraCapture } from '../shared/CameraCapture'
+import { useOcr } from '../shared/useOcr'
 import { parseOma } from '@/domain/oma'
 import { effectiveDiameterFromBoxing } from '@/domain/thickness'
 import { useCommerceStore } from '@/state/commerceStore'
 import { useSaleStore } from '@/state/saleStore'
 import { GENERIC_SHAPES, ShapePreview } from './ShapePreview'
-import { Notice, cx } from '../shared/primitives'
+import { Notice, NumberField, ProgressBar, cx } from '../shared/primitives'
 
 export function StageMonture() {
   const frames = useCommerceStore((s) => s.frames)
@@ -23,7 +26,55 @@ export function StageMonture() {
 
   const [query, setQuery] = useState('')
   const omaRef = useRef<HTMLInputElement>(null)
+  const photoRef = useRef<HTMLInputElement>(null)
   const [omaError, setOmaError] = useState<string | null>(null)
+  const [camera, setCamera] = useState(false)
+  const [matches, setMatches] = useState<FrameMatch[] | null>(null)
+  const [scanText, setScanText] = useState<string | null>(null)
+  const { state: ocr, recognize } = useOcr()
+
+  const brands = useMemo(() => [...new Set(frames.map((f) => f.brand))], [frames])
+
+  /** Reprend une monture du catalogue : coloris, côtes, tarif et forme liée. */
+  const applyFrame = (found: (typeof frames)[number]) => {
+    setFrame({
+      frameId: found.id,
+      brand: found.brand,
+      model: found.model,
+      reference: found.reference,
+      color: found.color ?? '',
+      a: found.a ?? null,
+      b: found.b ?? null,
+      dbl: found.dbl ?? null,
+      ed: found.ed ?? null,
+      priceHt: found.priceHt ?? null,
+      shapeId: found.shapeId,
+    })
+    setMatches(null)
+    setQuery('')
+  }
+
+  /** Photo de branche : reconnaissance puis rapprochement avec le catalogue. */
+  const onTempleImage = async (blob: Blob) => {
+    setMatches(null)
+    setScanText(null)
+    const reader = new FileReader()
+    reader.onload = async () => {
+      const result = await recognize(String(reader.result))
+      if (!result) return
+      setScanText(result.text.replace(/\s+/g, ' ').trim())
+      const reading = readFrameText(result.text, brands)
+      // Les cotes gravées sont exploitables même si aucune référence ne sort.
+      if (reading.sizeA != null || reading.bridge != null) {
+        setFrame({
+          a: reading.sizeA ?? frame?.a ?? null,
+          dbl: reading.bridge ?? frame?.dbl ?? null,
+        })
+      }
+      setMatches(matchFrames(reading, frames))
+    }
+    reader.readAsDataURL(blob)
+  }
 
   const frame = equipment?.frame
   const results = useMemo(() => (query.length >= 2 ? searchFrames(frames, query, 8) : []), [frames, query])
@@ -67,7 +118,7 @@ export function StageMonture() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif · Équipement {activeEquipment}</span>
         <h1 className="display-1 mt-3 text-ivory">Sa monture</h1>
@@ -76,9 +127,106 @@ export function StageMonture() {
           uniquement à estimer l’épaisseur.
         </p>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
           <div className="space-y-5">
             <div className="card-dark p-5">
+              <div className="mb-3 flex flex-wrap gap-2">
+                <button type="button" className="btn-primary" onClick={() => setCamera(true)}>
+                  Photographier la branche
+                </button>
+                <button type="button" className="btn-ghost" onClick={() => photoRef.current?.click()}>
+                  Importer une photo
+                </button>
+                <input
+                  ref={photoRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) void onTempleImage(file)
+                    e.target.value = ''
+                  }}
+                />
+                {(matches || scanText) && (
+                  <button
+                    type="button"
+                    className="btn-quiet"
+                    onClick={() => {
+                      setMatches(null)
+                      setScanText(null)
+                    }}
+                  >
+                    Effacer la lecture
+                  </button>
+                )}
+              </div>
+
+              {(ocr.status === 'chargement' || ocr.status === 'analyse') && (
+                <div className="mb-3">
+                  <p className="mb-2 text-sm text-ink-300">
+                    {ocr.status === 'chargement' ? 'Préparation de la lecture…' : 'Lecture de la gravure…'}
+                  </p>
+                  <ProgressBar value={ocr.progress} />
+                </div>
+              )}
+              {ocr.error && (
+                <div className="mb-3">
+                  <Notice tone="warn">{ocr.error}</Notice>
+                </div>
+              )}
+
+              {matches && (
+                <div className="mb-4">
+                  <span className="eyebrow">Montures reconnues</span>
+                  {scanText && (
+                    <details className="mt-1.5">
+                      <summary className="cursor-pointer text-2xs text-ink-500">
+                        Voir le texte reconnu
+                      </summary>
+                      <pre className="mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs text-ink-400">
+                        {scanText}
+                      </pre>
+                    </details>
+                  )}
+                  {matches.length === 0 ? (
+                    <p className="mt-2 text-sm text-ink-300">
+                      Aucune référence du catalogue ne correspond. Les cotes lues ont été reportées si
+                      elles étaient exploitables ; complétez le reste à la main.
+                    </p>
+                  ) : (
+                    <div className="mt-2 space-y-1.5">
+                      {matches.map((m) => (
+                        <button
+                          key={m.frame.id}
+                          type="button"
+                          onClick={() => applyFrame(m.frame)}
+                          className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 text-left transition-colors hover:border-brass-500/40"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm text-ivory">
+                              {m.frame.brand} {m.frame.model}
+                            </span>
+                            <span className="block truncate text-2xs text-ink-400">
+                              {[m.frame.color, m.frame.colorCode].filter(Boolean).join(' · ')} —{' '}
+                              {m.reasons.join(', ')}
+                            </span>
+                          </span>
+                          <span className="num shrink-0 text-right text-xs">
+                            <span className={m.score >= 70 ? 'text-jade-500' : 'text-brass-400'}>
+                              {m.score} %
+                            </span>
+                            <span className="block text-ink-400">
+                              {[m.frame.a, m.frame.dbl].map((v) => v ?? '?').join(' / ')}
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <label className="field-label">Rechercher au catalogue</label>
               <input
                 className="field"
@@ -99,21 +247,7 @@ export function StageMonture() {
                       key={f.id}
                       type="button"
                       className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 text-left text-sm transition-colors hover:border-brass-500/40"
-                      onClick={() => {
-                        setFrame({
-                          frameId: f.id,
-                          brand: f.brand,
-                          model: f.model,
-                          reference: f.reference,
-                          color: f.color ?? '',
-                          a: f.a ?? null,
-                          b: f.b ?? null,
-                          dbl: f.dbl ?? null,
-                          ed: f.ed ?? null,
-                          priceHt: f.priceHt ?? null,
-                        })
-                        setQuery('')
-                      }}
+                      onClick={() => applyFrame(f)}
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-ivory">
@@ -165,28 +299,21 @@ export function StageMonture() {
                 ).map(([key, label]) => (
                   <div key={key}>
                     <label className="field-label">{label}</label>
-                    <input
-                      className="field num"
-                      inputMode="decimal"
+                    <NumberField
                       placeholder="—"
-                      value={frame?.[key] ?? ''}
-                      onChange={(e) =>
-                        setFrame({ [key]: e.target.value === '' ? null : Number(e.target.value.replace(',', '.')) })
-                      }
+                      suffix="mm"
+                      value={frame?.[key] ?? null}
+                      onChange={(v) => setFrame({ [key]: v })}
                     />
                   </div>
                 ))}
               </div>
               <div>
                 <label className="field-label">Prix de vente de la monture (HT)</label>
-                <input
-                  className="field num"
-                  inputMode="decimal"
+                <NumberField
                   placeholder="Laisser vide pour ne pas la chiffrer"
-                  value={frame?.priceHt ?? ''}
-                  onChange={(e) =>
-                    setFrame({ priceHt: e.target.value === '' ? null : Number(e.target.value.replace(',', '.')) })
-                  }
+                  value={frame?.priceHt ?? null}
+                  onChange={(priceHt) => setFrame({ priceHt })}
                 />
               </div>
             </div>
@@ -287,6 +414,15 @@ export function StageMonture() {
           </button>
         </div>
       </div>
+
+      <CameraCapture
+        open={camera}
+        title="Intérieur de branche"
+        hint="Cadrez la gravure : marque, modèle et cotes"
+        guide="branche"
+        onCapture={(blob) => void onTempleImage(blob)}
+        onClose={() => setCamera(false)}
+      />
     </div>
   )
 }

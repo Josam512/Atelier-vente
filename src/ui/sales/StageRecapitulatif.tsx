@@ -32,7 +32,7 @@ export function StageRecapitulatif() {
 
   if (!priced.lines.length) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-6 py-20">
+      <div className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
         <EmptyState icon="◇" title="Devis vide" message="Composez un équipement pour voir le récapitulatif." />
       </div>
     )
@@ -41,7 +41,7 @@ export function StageRecapitulatif() {
   const showBackOffice = !clientView && !hideMargins
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

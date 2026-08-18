@@ -68,7 +68,7 @@ export function StageOptions() {
 
   if (!product) {
     return (
-      <div className="mx-auto w-full max-w-3xl px-6 py-20">
+      <div className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
         <EmptyState
           icon="◌"
           title="Choisissez d’abord un verre"
@@ -96,7 +96,7 @@ export function StageOptions() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-10 sm:py-14">
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
         <h1 className="display-1 mt-3 text-ivory">Confort et protection</h1>
@@ -134,7 +134,7 @@ export function StageOptions() {
               </div>
               <span className="num text-2xs text-ink-500">{group.items.length} option(s)</span>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {group.items.map((s) => {
                 const selected = equipment?.supplementCodes.includes(s.code) ?? false
                 const price = priceOf(s)

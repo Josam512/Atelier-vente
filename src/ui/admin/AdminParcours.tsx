@@ -21,6 +21,15 @@ import {
 import { SALES_FAMILY_LABELS, type SalesFamily } from '@/domain/classify'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useCommerceStore } from '@/state/commerceStore'
+import {
+  DEFAULT_LENS_STEP_ORDER,
+  DEFAULT_STAGE_ORDER,
+  LENS_STEP_LABELS,
+  useSettingsStore,
+  type LensStepId,
+  type MovableStageId,
+} from '@/state/settingsStore'
+import { STAGE_LABELS } from '@/state/saleStore'
 import { Banner, Card, Field, PageHeader, Tag } from './AdminPrimitives'
 import { cx } from '../shared/primitives'
 
@@ -72,6 +81,8 @@ export function AdminParcours() {
           </button>
         }
       />
+
+      <OrderEditor />
 
       {journeys.length === 0 && (
         <Banner tone="info" title="Aucun parcours personnalisé">
@@ -627,6 +638,130 @@ function ManualOptionsEditor({
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+
+/**
+ * Ordre du parcours.
+ *
+ * Tous les opticiens ne vendent pas dans le même ordre : certains partent de
+ * l'amincissement, d'autres de la gamme. Rien n'oblige à suivre un déroulé
+ * imposé, et le mode vente s'aligne immédiatement.
+ */
+function OrderEditor() {
+  const preferences = useSettingsStore((s) => s.preferences)
+  const setPreferences = useSettingsStore((s) => s.setPreferences)
+
+  const move = <T,>(list: T[], index: number, delta: number): T[] => {
+    const target = index + delta
+    if (target < 0 || target >= list.length) return list
+    const copy = list.slice()
+    ;[copy[index], copy[target]] = [copy[target], copy[index]]
+    return copy
+  }
+
+  const row = (
+    label: string,
+    hint: string,
+    index: number,
+    length: number,
+    onMove: (delta: number) => void,
+  ) => (
+    <li
+      key={label}
+      className="flex items-center justify-between gap-3 rounded-lg border border-console-line bg-white px-3 py-2"
+    >
+      <span className="flex min-w-0 items-center gap-2.5">
+        <span className="num shrink-0 rounded bg-console-bg px-1.5 py-0.5 text-2xs">{index + 1}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{label}</span>
+          <span className="block truncate text-2xs text-console-mute">{hint}</span>
+        </span>
+      </span>
+      <span className="flex shrink-0 gap-1">
+        <button
+          type="button"
+          className="console-btn px-2"
+          disabled={index === 0}
+          aria-label={`Monter ${label}`}
+          onClick={() => onMove(-1)}
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          className="console-btn px-2"
+          disabled={index === length - 1}
+          aria-label={`Descendre ${label}`}
+          onClick={() => onMove(1)}
+        >
+          ↓
+        </button>
+      </span>
+    </li>
+  )
+
+  return (
+    <div className="mb-5 grid gap-5 lg:grid-cols-2">
+      <Card
+        title="Ordre des étapes du dossier"
+        description="L’accueil ouvre et le récapitulatif ferme. Tout ce qui est entre les deux se réordonne."
+        actions={
+          <button
+            type="button"
+            className="console-btn"
+            onClick={() => void setPreferences({ stageOrder: [...DEFAULT_STAGE_ORDER] })}
+          >
+            Ordre d’origine
+          </button>
+        }
+      >
+        <ul className="space-y-1.5">
+          {preferences.stageOrder.map((id, i) =>
+            row(
+              STAGE_LABELS[id].label,
+              STAGE_LABELS[id].optional ? 'Facultative' : 'Nécessaire',
+              i,
+              preferences.stageOrder.length,
+              (delta) =>
+                void setPreferences({
+                  stageOrder: move(preferences.stageOrder, i, delta) as MovableStageId[],
+                }),
+            ),
+          )}
+        </ul>
+      </Card>
+
+      <Card
+        title="Ordre du choix des verres"
+        description="Commencer par l’amincissement, puis la gamme, puis le niveau — ou l’inverse. Les options proposées restent toujours celles réellement disponibles."
+        actions={
+          <button
+            type="button"
+            className="console-btn"
+            onClick={() => void setPreferences({ lensStepOrder: [...DEFAULT_LENS_STEP_ORDER] })}
+          >
+            Ordre d’origine
+          </button>
+        }
+      >
+        <ul className="space-y-1.5">
+          {preferences.lensStepOrder.map((id, i) =>
+            row(
+              LENS_STEP_LABELS[id],
+              id === 'gamme' ? 'Gammes du laboratoire' : 'Filtre le catalogue',
+              i,
+              preferences.lensStepOrder.length,
+              (delta) =>
+                void setPreferences({
+                  lensStepOrder: move(preferences.lensStepOrder, i, delta) as LensStepId[],
+                }),
+            ),
+          )}
+        </ul>
+      </Card>
     </div>
   )
 }

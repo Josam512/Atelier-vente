@@ -1,6 +1,6 @@
 /** Briques d'interface communes aux deux surfaces. */
 
-import type { ReactNode, SelectHTMLAttributes } from 'react'
+import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 export function cx(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(' ')
@@ -57,6 +57,70 @@ export function NumberSelect({
         </option>
       ))}
     </select>
+  )
+}
+
+/**
+ * Champ numérique.
+ *
+ * Un champ contrôlé qui reconvertit la frappe en nombre à chaque touche avale
+ * le séparateur décimal : taper « 52,5 » donne « 525 ». On conserve donc la
+ * frappe telle quelle tant que le champ a le focus, et on ne remonte un nombre
+ * que lorsqu'il en existe réellement un.
+ */
+export function NumberField({
+  value,
+  onChange,
+  suffix,
+  className,
+  ...rest
+}: {
+  value: number | null
+  onChange: (value: number | null) => void
+  suffix?: string
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? (value == null ? '' : String(value))
+
+  const handle = (raw: string) => {
+    // On refuse la frappe qui ne peut mener à aucun nombre, plutôt que de la
+    // laisser s'afficher puis disparaître.
+    if (raw !== '' && !/^-?\d*[.,]?\d*$/.test(raw)) return
+    setDraft(raw)
+    const normalized = raw.replace(',', '.')
+    if (normalized === '' || normalized === '-') {
+      onChange(null)
+      return
+    }
+    // « 52. » est un état de frappe, pas encore une valeur.
+    if (normalized.endsWith('.')) return
+    const parsed = Number(normalized)
+    if (Number.isFinite(parsed)) onChange(parsed)
+  }
+
+  const input = (
+    <input
+      {...rest}
+      className={cx('field num', suffix && 'pr-10', className)}
+      inputMode="decimal"
+      autoComplete="off"
+      value={shown}
+      onChange={(e) => handle(e.target.value)}
+      onBlur={(e) => {
+        setDraft(null)
+        rest.onBlur?.(e)
+      }}
+    />
+  )
+
+  if (!suffix) return input
+  return (
+    <span className="relative block">
+      {input}
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-400">
+        {suffix}
+      </span>
+    </span>
   )
 }
 

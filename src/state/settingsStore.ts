@@ -22,7 +22,42 @@ export interface StoreProfile {
   logoMediaId?: string
 }
 
+/**
+ * Prix d'un composant fixé à la main par l'opticien.
+ * Clé : `${labId}|${famille}|${design}|${kind}|${valeur}`, ou « base » pour le
+ * verre nu. Ces valeurs survivent aux réimports de catalogue.
+ */
+export type ComponentPrices = Record<string, number>
+
+/** Blocs du choix de verre, dans l'ordre où le vendeur veut les présenter. */
+export type LensStepId = 'famille' | 'niveau' | 'gamme' | 'indice'
+
+export const LENS_STEP_LABELS: Record<LensStepId, string> = {
+  famille: 'Type de vision',
+  niveau: 'Niveau de confort',
+  gamme: 'Gamme du laboratoire',
+  indice: 'Amincissement',
+}
+
+export const DEFAULT_LENS_STEP_ORDER: LensStepId[] = ['famille', 'niveau', 'gamme', 'indice']
+
+/** Étapes du dossier, hors accueil et récapitulatif qui restent aux extrémités. */
+export type MovableStageId = 'correction' | 'mesures' | 'monture' | 'verres' | 'options' | 'deuxieme_paire'
+
+export const DEFAULT_STAGE_ORDER: MovableStageId[] = [
+  'correction',
+  'mesures',
+  'monture',
+  'verres',
+  'options',
+  'deuxieme_paire',
+]
+
 export interface AppPreferences {
+  /** Ordre des blocs à l'intérieur du choix du verre. */
+  lensStepOrder: LensStepId[]
+  /** Ordre des étapes du dossier de vente. */
+  stageOrder: MovableStageId[]
   cylinderMode: CylinderMode
   /** Code d'acces a l'administration. Vide = pas de verrouillage. */
   adminPin: string
@@ -37,6 +72,8 @@ export interface AppPreferences {
 }
 
 const defaultPreferences = (): AppPreferences => ({
+  lensStepOrder: [...DEFAULT_LENS_STEP_ORDER],
+  stageOrder: [...DEFAULT_STAGE_ORDER],
   cylinderMode: 'positif',
   adminPin: '',
   hideMarginsEverywhere: false,
@@ -50,10 +87,29 @@ const defaultStores = (): StoreProfile[] => [
   { id: 'default', name: 'Mon magasin', accentColor: '#D4AC6A' },
 ]
 
+/**
+ * Un réglage enregistré par une version antérieure peut ne pas contenir les
+ * listes d'ordre, ou en contenir une incomplète : on la reconstruit toujours
+ * pour qu'aucune étape ne disparaisse silencieusement.
+ */
+function sanitizePreferences(stored: Partial<AppPreferences>): AppPreferences {
+  const base = defaultPreferences()
+  const merged = { ...base, ...stored }
+  const complete = <T extends string>(value: unknown, reference: T[]): T[] => {
+    const list = Array.isArray(value) ? (value.filter((v) => reference.includes(v as T)) as T[]) : []
+    const seen = new Set(list)
+    return [...list, ...reference.filter((r) => !seen.has(r))]
+  }
+  merged.lensStepOrder = complete(merged.lensStepOrder, DEFAULT_LENS_STEP_ORDER)
+  merged.stageOrder = complete(merged.stageOrder, DEFAULT_STAGE_ORDER)
+  return merged
+}
+
 interface SettingsState {
   ready: boolean
   pricing: PricingSettings
   scoped: ScopedRules
+  componentPrices: ComponentPrices
   preferences: AppPreferences
   stores: StoreProfile[]
   activeStoreId: string
@@ -62,6 +118,8 @@ interface SettingsState {
   load: () => Promise<void>
   setPricing: (patch: Partial<PricingSettings>) => Promise<void>
   setScoped: (patch: Partial<ScopedRules>) => Promise<void>
+  setComponentPrice: (key: string, value: number | null) => Promise<void>
+  resetComponentPrices: (prefix?: string) => Promise<void>
   setPreferences: (patch: Partial<AppPreferences>) => Promise<void>
   setStores: (stores: StoreProfile[]) => Promise<void>
   setActiveStore: (id: string) => Promise<void>
@@ -74,15 +132,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   ready: false,
   pricing: defaultPricingSettings(),
   scoped: emptyScopedRules(),
+  componentPrices: {},
   preferences: defaultPreferences(),
   stores: defaultStores(),
   activeStoreId: 'default',
   overrides: new Map(),
 
   load: async () => {
-    const [pricing, scoped, preferences, stores, activeStoreId, overrideRows] = await Promise.all([
+    const [pricing, scoped, componentPrices, preferences, stores, activeStoreId, overrideRows] =
+      await Promise.all([
       getSetting('pricing', defaultPricingSettings()),
       getSetting('scoped', emptyScopedRules()),
+      getSetting<ComponentPrices>('componentPrices', {}),
       getSetting('preferences', defaultPreferences()),
       getSetting('stores', defaultStores()),
       getSetting('activeStoreId', 'default'),
@@ -92,7 +153,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       ready: true,
       pricing: { ...defaultPricingSettings(), ...pricing },
       scoped: { ...emptyScopedRules(), ...scoped },
-      preferences: { ...defaultPreferences(), ...preferences },
+      componentPrices,
+      preferences: sanitizePreferences(preferences),
       stores: stores.length ? stores : defaultStores(),
       activeStoreId,
       overrides: new Map(overrideRows.map((o) => [o.productId, o])),
@@ -109,6 +171,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const scoped = { ...get().scoped, ...patch }
     set({ scoped })
     await setSetting('scoped', scoped)
+  },
+
+  setComponentPrice: async (key, value) => {
+    const componentPrices = { ...get().componentPrices }
+    if (value == null) delete componentPrices[key]
+    else componentPrices[key] = value
+    set({ componentPrices })
+    await setSetting('componentPrices', componentPrices)
+  },
+
+  resetComponentPrices: async (prefix) => {
+    const componentPrices = prefix
+      ? Object.fromEntries(Object.entries(get().componentPrices).filter(([k]) => !k.startsWith(prefix)))
+      : {}
+    set({ componentPrices })
+    await setSetting('componentPrices', componentPrices)
   },
 
   setPreferences: async (patch) => {

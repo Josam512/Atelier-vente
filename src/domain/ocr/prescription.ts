@@ -1,0 +1,265 @@
+/**
+ * Lecture d'ordonnance : du texte reconnu vers une correction exploitable.
+ *
+ * L'OCR se trompe de façon prévisible sur les ordonnances : il confond O et 0,
+ * l, I et 1, S et 5, il lit « ° » comme « o », et il perd parfois le signe.
+ * Ce module encaisse ces confusions, puis ne propose que ce qu'il a
+ * réellement trouvé — jamais une valeur par défaut.
+ *
+ * Rien n'est reporté sans validation : le résultat porte un niveau de
+ * confiance et la ligne d'origine, pour que l'opticien vérifie d'un coup d'œil.
+ */
+
+import type { EyeRx, Prescription } from '../prescription'
+import { emptyEye, normalizeAxis } from '../prescription'
+
+export type ReadConfidence = 'haute' | 'moyenne' | 'faible'
+
+export interface EyeReading {
+  eye: 'od' | 'og'
+  values: EyeRx
+  confidence: ReadConfidence
+  /** Ligne du document d'où proviennent ces valeurs. */
+  sourceLine: string
+}
+
+export interface PrescriptionReading {
+  od?: EyeReading
+  og?: EyeReading
+  /** Addition commune lue hors du tableau, ex « Add 2.00 » sur une seule ligne. */
+  sharedAddition?: number
+  /** Ce que la lecture n'a pas permis d'établir. */
+  missing: string[]
+  /** Texte brut reconnu, conservé pour vérification. */
+  rawText: string
+}
+
+/** Corrige les confusions de caractères propres aux chiffres d'ordonnance. */
+function repairDigits(input: string): string {
+  return input
+    .replace(/[Oo](?=[.,\d])/g, '0')
+    .replace(/(?<=[\d])[Oo]/g, '0')
+    .replace(/[lI|](?=[.,\d])/g, '1')
+    .replace(/(?<=[\d])[lI|]/g, '1')
+    .replace(/(?<=[\d])[Ss]/g, '5')
+    .replace(/[–—−‒]/g, '-')
+    .replace(/[·•]/g, '.')
+    .replace(/,(?=\d)/g, '.')
+}
+
+/** Normalise la casse et les séparateurs avant analyse. */
+export function normalizeOcrText(input: string): string {
+  return input
+    .replace(/ /g, ' ')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s{2,}/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * Repérage de l'œil.
+ *
+ * Les abréviations d'une seule lettre — R, L, RE, LE — sont des pièges en
+ * français : « né le 03/07/1972 » contient « le », et une ordonnance mal
+ * découpée y perdrait un œil gauche imaginaire. Elles ne sont donc admises
+ * qu'en tête de ligne, là où une colonne de tableau commence réellement.
+ */
+// « OD » et « OG » se lisent très souvent « 0D » et « 0G » : la même confusion
+// O/zéro que sur les chiffres, appliquée ici aux marqueurs d'œil.
+const EYE_RIGHT_STRONG = /(?:^|[^a-z0-9])(?:[o0]\s?\.?\s?d\.?|[œoe]il\s+droit|right\s+eye)(?![a-z])/i
+const EYE_LEFT_STRONG = /(?:^|[^a-z0-9])(?:[o0]\s?\.?\s?g\.?|[œoe]il\s+gauche|left\s+eye)(?![a-z])/i
+const EYE_RIGHT_WEAK = /^\s*(?:[-•*]\s*)?(?:r|re|d|dr(?:oit)?)\b/i
+const EYE_LEFT_WEAK = /^\s*(?:[-•*]\s*)?(?:l|le|g|ga(?:uche)?)\b/i
+
+/** Un œil est désigné soit par un marqueur sûr, soit en tête de ligne. */
+function eyeOf(line: string): 'od' | 'og' | null {
+  const normalized = line.normalize('NFC').replace(/Œ/g, 'œ')
+  const right = EYE_RIGHT_STRONG.test(normalized)
+  const left = EYE_LEFT_STRONG.test(normalized)
+  if (right !== left) return right ? 'od' : 'og'
+  if (right && left) return null
+  const weakRight = EYE_RIGHT_WEAK.test(normalized)
+  const weakLeft = EYE_LEFT_WEAK.test(normalized)
+  if (weakRight !== weakLeft) return weakRight ? 'od' : 'og'
+  return null
+}
+
+const ADDITION_LABEL = /\b(add(?:ition)?|adi?tion|vp|pr[eè]s)\b/i
+const AXIS_LABEL = /\b(axe|axis|ax)\b/i
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Une puissance de verre plausible tient entre -30 et +30 dioptries. */
+const isPower = (n: number) => n >= -30 && n <= 30
+/** Un axe est un entier de 0 à 180. */
+const isAxis = (n: number) => Number.isInteger(n) && n >= 0 && n <= 180
+/** Une addition commerciale tient entre +0,50 et +4,00. */
+const isAddition = (n: number) => n >= 0.5 && n <= 4
+
+/**
+ * Nombres exploitables comme puissances.
+ *
+ * Une puissance de verre s'écrit toujours signée ou avec des décimales :
+ * « -2.00 », « +1,25 ». Un entier nu vient presque toujours d'une date, d'un
+ * numéro de rue ou d'un code postal, et n'a rien à faire dans une correction.
+ */
+function powersIn(line: string): number[] {
+  // Les dates sont retirées avant tout : elles fournissent trois entiers.
+  const withoutDates = line.replace(/\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g, ' ')
+  const repaired = repairDigits(withoutDates)
+  const found = repaired.match(/[+-]\d{1,2}(?:[.,]\d{1,2})?|\d{1,2}[.,]\d{1,2}/g)
+  if (!found) return []
+  return found.map((v) => Number(v.replace(',', '.'))).filter((n) => Number.isFinite(n))
+}
+
+/**
+ * Analyse une ligne de tableau d'ordonnance.
+ *
+ * La forme courante est « OD -2.00 (-1.50) 20° Add 2.25 », avec de nombreuses
+ * variantes de ponctuation. On s'appuie sur la position des marqueurs — degré,
+ * parenthèses, mot « add » — plutôt que sur un ordre figé.
+ */
+export function parseEyeLine(line: string): { values: EyeRx; confidence: ReadConfidence } | null {
+  const repaired = repairDigits(line)
+  const values = emptyEye()
+  let matched = 0
+
+  // L'axe se trahit par le symbole degré ou par son étiquette.
+  const degreeMatch = repaired.match(/(\d{1,3})\s*°/)
+  const labelledAxis = repaired.match(
+    new RegExp(`${AXIS_LABEL.source}\\s*:?\\s*(\\d{1,3})`, 'i'),
+  )
+  const axisText = degreeMatch?.[1] ?? labelledAxis?.[2]
+  if (axisText) {
+    const axis = Number(axisText)
+    if (isAxis(axis)) {
+      values.axis = normalizeAxis(axis)
+      matched++
+    }
+  }
+
+  // L'addition est toujours étiquetée : sans étiquette, on ne devine pas.
+  const additionMatch = repaired.match(
+    new RegExp(`${ADDITION_LABEL.source}\\s*:?\\s*([+-]?\\d{1,2}(?:[.,]\\d{1,2})?)`, 'i'),
+  )
+  if (additionMatch) {
+    const addition = Math.abs(Number(additionMatch[2].replace(',', '.')))
+    if (isAddition(addition)) {
+      values.addition = round2(addition)
+      matched++
+    }
+  }
+
+  // Le cylindre est souvent entre parenthèses.
+  const parenMatch = repaired.match(/\(\s*([+-]?\d{1,2}[.,]\d{1,2}|[+-]\d{1,2})\s*\)/)
+  if (parenMatch) {
+    const cylinder = Number(parenMatch[1].replace(',', '.'))
+    if (isPower(cylinder)) {
+      values.cylinder = round2(cylinder)
+      matched++
+    }
+  }
+
+  // Les valeurs restantes, dans l'ordre : sphère puis cylindre.
+  const withoutParens = repaired.replace(/\([^)]*\)/g, ' ')
+  const withoutAxis = withoutParens
+    .replace(/\d{1,3}\s*°/g, ' ')
+    .replace(new RegExp(`${AXIS_LABEL.source}\\s*:?\\s*\\d{1,3}`, 'ig'), ' ')
+  const withoutAddition = withoutAxis.replace(
+    new RegExp(`${ADDITION_LABEL.source}\\s*:?\\s*[+-]?\\d{1,2}(?:[.,]\\d{1,2})?`, 'ig'),
+    ' ',
+  )
+
+  const remaining = powersIn(withoutAddition).filter(isPower)
+  if (values.sphere == null && remaining.length > 0) {
+    values.sphere = round2(remaining[0])
+    matched++
+  }
+  if (values.cylinder == null && remaining.length > 1) {
+    values.cylinder = round2(remaining[1])
+    matched++
+  }
+
+  // Une ligne sans sphère lisible n'est pas une ligne de correction.
+  if (values.sphere == null) return null
+
+  // Sphère seule : plausible mais peu contrôlée. Sphère + cylindre + axe : sûr.
+  const confidence: ReadConfidence =
+    matched >= 3 ? 'haute' : matched === 2 ? 'moyenne' : 'faible'
+
+  return { values, confidence }
+}
+
+/** Analyse le texte complet reconnu sur une ordonnance. */
+export function readPrescription(rawText: string): PrescriptionReading {
+  const text = normalizeOcrText(rawText)
+  const lines = text.split('\n')
+  const reading: PrescriptionReading = { missing: [], rawText: text }
+
+  for (const line of lines) {
+    const eye = eyeOf(line)
+    if (!eye) continue
+
+    const parsed = parseEyeLine(line)
+    if (!parsed) continue
+
+    const entry: EyeReading = {
+      eye,
+      values: parsed.values,
+      confidence: parsed.confidence,
+      sourceLine: line,
+    }
+    if (eye === 'od' && !reading.od) reading.od = entry
+    if (eye === 'og' && !reading.og) reading.og = entry
+  }
+
+  // Une addition annoncée seule s'applique aux deux yeux.
+  for (const line of lines) {
+    if (eyeOf(line)) continue
+    const match = repairDigits(line).match(
+      new RegExp(`${ADDITION_LABEL.source}\\s*:?\\s*([+-]?\\d{1,2}(?:[.,]\\d{1,2})?)`, 'i'),
+    )
+    if (!match) continue
+    const addition = Math.abs(Number(match[2].replace(',', '.')))
+    if (isAddition(addition)) {
+      reading.sharedAddition = round2(addition)
+      break
+    }
+  }
+
+  if (!reading.od) reading.missing.push('l’œil droit')
+  if (!reading.og) reading.missing.push('l’œil gauche')
+  if (reading.od && reading.od.values.axis == null && reading.od.values.cylinder != null) {
+    reading.missing.push('l’axe de l’œil droit')
+  }
+  if (reading.og && reading.og.values.axis == null && reading.og.values.cylinder != null) {
+    reading.missing.push('l’axe de l’œil gauche')
+  }
+
+  return reading
+}
+
+/** Applique une lecture à une prescription, sans écraser ce qui est déjà saisi. */
+export function mergeReading(
+  current: Prescription,
+  reading: PrescriptionReading,
+  options: { overwrite?: boolean } = {},
+): Prescription {
+  const apply = (eye: EyeRx, entry?: EyeReading): EyeRx => {
+    if (!entry) return eye
+    const next = { ...eye }
+    for (const key of ['sphere', 'cylinder', 'axis', 'addition'] as const) {
+      const value = entry.values[key]
+      if (value == null) continue
+      if (options.overwrite || next[key] == null) next[key] = value
+    }
+    if (next.addition == null && reading.sharedAddition != null) next.addition = reading.sharedAddition
+    return next
+  }
+  return {
+    ...current,
+    od: apply(current.od, reading.od),
+    og: apply(current.og, reading.og),
+  }
+}

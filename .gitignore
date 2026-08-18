@@ -6,3 +6,6 @@ dist-ssr
 .DS_Store
 coverage
 tsconfig.tsbuildinfo
+
+# Moteur OCR : copié depuis node_modules par scripts/setup-ocr.mjs
+public/ocr

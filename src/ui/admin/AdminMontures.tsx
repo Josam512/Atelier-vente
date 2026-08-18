@@ -16,6 +16,7 @@ import {
   SHAPE_DATABASE_VENDORS,
   type FrameRecord,
 } from '@/domain/frames'
+import { isFrameCatalog, parseFrameCatalog } from '@/domain/edi/frames'
 import { parseOma } from '@/domain/oma'
 import { formatMoney } from '@/domain/pricing'
 import { useCommerceStore } from '@/state/commerceStore'
@@ -55,11 +56,30 @@ export function AdminMontures() {
 
   const visible = useMemo(() => searchFrames(frames, query, 60), [frames, query])
 
-  const loadCsv = async (file: File) => {
-    const text = await file.text()
+  /**
+   * Deux formats coexistent chez les monturiers : l'EDI .CM normalisé, et le
+   * tableur maison. Le premier s'importe seul, le second demande de vérifier
+   * la correspondance des colonnes.
+   */
+  const loadCatalog = async (file: File) => {
+    const buffer = await file.arrayBuffer()
+    const text = new TextDecoder('iso-8859-1').decode(buffer)
+    setMessage(null)
+
+    if (isFrameCatalog(text)) {
+      const result = parseFrameCatalog(text, { fileName: file.name })
+      await saveFrames(result.frames)
+      setPending(null)
+      setMessage(
+        `${result.counts.frames.toLocaleString('fr-FR')} monture(s) importée(s) depuis ${result.header.supplierName || file.name} — ` +
+          `${result.counts.withSizeA} avec côte A, ${result.counts.withBridge} avec pont, ` +
+          `${result.counts.withGtin} avec code-barres. ${result.warnings.join(' ')}`,
+      )
+      return
+    }
+
     const { headers, rows } = splitDelimited(text)
     setPending({ headers, rows, mapping: guessColumnMapping(headers) })
-    setMessage(null)
   }
 
   const confirmImport = async () => {
@@ -101,11 +121,11 @@ export function AdminMontures() {
             <input
               ref={csvRef}
               type="file"
-              accept=".csv,.txt,.tsv"
+              accept=".cm,.csv,.txt,.tsv,.edi"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0]
-                if (f) void loadCsv(f)
+                if (f) void loadCatalog(f)
                 e.target.value = ''
               }}
             />
@@ -195,8 +215,8 @@ export function AdminMontures() {
         >
           {frames.length === 0 ? (
             <p className="text-sm text-console-mute">
-              Aucune monture. Importez un fichier CSV fournisseur : les colonnes usuelles sont
-              reconnues automatiquement, et vous pouvez corriger la correspondance.
+              Aucune monture. Importez le fichier EDI de votre monturier — format .CM, reconnu
+              seul — ou un export tableur, dont les colonnes vous sont proposées à vérifier.
             </p>
           ) : (
             <div className="max-h-[520px] overflow-auto">
