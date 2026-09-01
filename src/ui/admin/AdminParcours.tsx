@@ -736,7 +736,7 @@ function OrderEditor() {
 
       <Card
         title="Ordre du choix des verres"
-        description="Commencer par l’amincissement, puis la gamme, puis le niveau — ou l’inverse. Les options proposées restent toujours celles réellement disponibles."
+        description="Une question par écran. Commencer par l’amincissement puis la gamme fonctionne comme l’inverse : chaque question calcule ses réponses à partir de celles déjà données."
         actions={
           <button
             type="button"
@@ -751,7 +751,7 @@ function OrderEditor() {
           {preferences.lensStepOrder.map((id, i) =>
             row(
               LENS_STEP_LABELS[id],
-              id === 'gamme' ? 'Gammes du laboratoire' : 'Filtre le catalogue',
+              id === 'gamme' ? 'Gammes du laboratoire' : 'Une question par écran',
               i,
               preferences.lensStepOrder.length,
               (delta) =>

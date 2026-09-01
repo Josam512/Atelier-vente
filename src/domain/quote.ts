@@ -41,6 +41,8 @@ export interface QuoteLine {
   /** Tarif fournisseur HT retenu pour cette ligne. */
   listPriceHt: number | null
   manualLabel?: boolean
+  /** Ajoutee par deduction — prestation technique — plutot que choisie. */
+  automatic?: boolean
 }
 
 export interface QuoteEquipment {

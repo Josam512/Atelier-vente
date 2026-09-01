@@ -138,10 +138,66 @@ function detectCommercialName(rawName: string, description?: string): string {
   return rawName
 }
 
-/** Gamme commerciale : le nom complet prive de l'indice et de ce qui suit. */
+/**
+ * Jetons qui designent une declinaison, jamais une gamme.
+ *
+ * Un verrier nomme ses references en accolant a la gamme sa matiere, son
+ * traitement, sa photochromie, sa polarisation et sa teinte : « Attitude III
+ * Fashion18 Poly Transitions Gen8 Brun HC ». Couper au premier de ces jetons
+ * rend la gamme — « Attitude III Fashion18 » — et evite de presenter au client
+ * trois mille pseudo-gammes d'une seule reference.
+ */
+const VARIANT_TOKENS = [
+  // Matiere
+  'poly', 'polycarbonate', 'trivex', 'pc', 'mineral', 'organique', 'nxt',
+  // Traitement
+  'hc', 'hmc', 'mc', 'gla+', 'glacier+', 'glacier', 'glaciersun', 'gla', 'guv',
+  'afoghc', 'afoggl+', 'afogsun', 'afog', 'antifog', 'blue', 'bluezero', 'bls',
+  'blz', 'ach', 'achromatic', 'glx', 'glm', 'expression', 'internal', 'd+ar',
+  'sun', 'uv', 'ir', 'infrarouge', 'shield',
+  // Photochromie
+  'transitions', 'trans', 'tgen8', 'tgen', 'xt', 'photov', 'photo', 'xtractive',
+  'varcol', 'gen8',
+  // Polarisation
+  'pola', 'polarisant', 'polarise', 'xtp',
+  // Teintes et finitions
+  'color', 'brun', 'gris', 'vert', 'jaune', 'yellow', 'orange', 'rose', 'bleu',
+  'blue', 'smoke', 'melanine', 'degrade', 'miroir', 'mirror', 'flash', 'power',
+  'india', 'orient', 'caraibes', 'madagascar', 'sahara', 'silver', 'gold',
+  'green', 'red', 'argent', 'or',
+]
+
+const VARIANT_SET = new Set(VARIANT_TOKENS)
+
+const normalizeToken = (token: string): string =>
+  token
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[(),]/g, '')
+
+/**
+ * Gamme commerciale : le nom complet, coupe des l'indice ou le premier jeton
+ * de declinaison. On garde toujours au moins le premier mot, pour ne jamais
+ * produire de gamme vide.
+ */
 function detectFamily(commercialName: string): string {
-  const cut = commercialName.split(/\s+\d\.\d+/)[0]
-  return (cut || commercialName).trim()
+  const words = commercialName.split(/\s+/).filter(Boolean)
+  const kept: string[] = []
+  for (const word of words) {
+    // L'indice ouvre systematiquement la partie declinaison.
+    if (/^\d\.\d+$/.test(word)) break
+    const token = normalizeToken(word)
+    // Certains traitements sont ecrits colles : « GlacierBlue », « AFogGl+ ».
+    const isVariant =
+      VARIANT_SET.has(token) ||
+      /^(glacier|afog|photo|trans|pola|blue|xtractive)/.test(token) ||
+      // Une categorie solaire isolee — « 3 » dans « Brun 3 (C) » — n'est pas une gamme.
+      /^[0-4]$/.test(token)
+    if (kept.length > 0 && isVariant) break
+    kept.push(word)
+  }
+  return (kept.length ? kept.join(' ') : words[0] ?? commercialName).trim()
 }
 
 function detectTint(name: string): string | undefined {

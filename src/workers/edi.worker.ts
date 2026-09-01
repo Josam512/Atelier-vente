@@ -7,12 +7,13 @@
 
 import { parseAlfCatalog, detectEdiFormat } from '@/domain/edi/alf'
 import type { AlfParseResult, ParseProgress } from '@/domain/edi/alf'
+import type { EdiEncoding } from '@/domain/edi/encoding'
 
 export type EdiWorkerRequest = {
   id: string
   buffer: ArrayBuffer
   fileName: string
-  encoding: 'iso-8859-1' | 'utf-8'
+  encoding: EdiEncoding
   labId?: string
   labName?: string
 }

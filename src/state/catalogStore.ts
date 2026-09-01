@@ -7,6 +7,7 @@
  */
 
 import { create } from 'zustand'
+import { decodeEdi, detectEncoding } from '@/domain/edi/encoding'
 import { db, replaceLabCatalog, deleteLab as dbDeleteLab } from '@/db/database'
 import { parseAlfCatalog } from '@/domain/edi/alf'
 import type {
@@ -122,7 +123,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
       }
 
       if (!worker) {
-        const text = new TextDecoder('iso-8859-1').decode(buffer)
+        const { text } = decodeEdi(buffer)
         const parsed = parseAlfCatalog(text, {
           fileName: file.name,
           fileSize: buffer.byteLength,
@@ -157,7 +158,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
             id,
             buffer,
             fileName: file.name,
-            encoding: 'iso-8859-1',
+            encoding: detectEncoding(buffer),
             labId: options?.labId,
             labName: options?.labName,
           },

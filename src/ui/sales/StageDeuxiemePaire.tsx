@@ -6,10 +6,18 @@
  * un avantage. Rien n'est code en dur.
  */
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { evaluateOffer } from '@/domain/offers'
 import { formatMoney } from '@/domain/pricing'
-import { familyOf, SALES_FAMILY_LABELS, TIER_LABELS, tierOf } from '@/domain/classify'
+import { TIER_LABELS, tierOf } from '@/domain/classify'
+import {
+  SECOND_PAIR_LABELS,
+  SECOND_PAIR_PITCH,
+  secondPairCandidates,
+  secondPairIndexes,
+  type SecondPairIntent,
+} from '@/domain/lensChoice'
+import { INDEX_LABELS } from '@/domain/classify'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useCommerceStore } from '@/state/commerceStore'
 import { useSaleStore } from '@/state/saleStore'
@@ -29,6 +37,8 @@ export function StageDeuxiemePaire() {
   const next = useSaleStore((s) => s.next)
 
   const { priced } = useSaleQuote()
+  const [intent, setIntent] = useState<SecondPairIntent | null>(null)
+  const [index, setIndex] = useState<number | null>(null)
   const second = equipments.find((e) => e.rank === 2)
   const first = equipments.find((e) => e.rank === 1)
   const firstProduct = first?.productId ? productsById.get(first.productId) : undefined
@@ -62,14 +72,22 @@ export function StageDeuxiemePaire() {
     [offers, snapshot],
   )
 
-  /** Verres proposables pour la deuxieme paire, chez le meme laboratoire. */
+  /** Indices proposables une fois l'usage choisi. */
+  const indexes = useMemo(
+    () => (firstProduct && intent ? secondPairIndexes(products, { first: firstProduct, intent }) : []),
+    [products, firstProduct, intent],
+  )
+
+  /**
+   * Verres proposables : jamais tout le catalogue, seulement ce qui répond à
+   * l'usage choisi, chez le même laboratoire.
+   */
   const candidates = useMemo(() => {
-    if (!firstProduct) return []
-    return products
-      .filter((p) => p.labId === firstProduct.labId && p.active && p.listPriceHt != null)
-      .sort((a, b) => (a.listPriceHt ?? 0) - (b.listPriceHt ?? 0))
-      .slice(0, 60)
-  }, [products, firstProduct])
+    if (!firstProduct || !intent) return []
+    return secondPairCandidates(products, { first: firstProduct, intent, index })
+      .sort((a, b) => (a.listPriceHt ?? Infinity) - (b.listPriceHt ?? Infinity))
+      .slice(0, 12)
+  }, [products, firstProduct, intent, index])
 
   if (!firstProduct) {
     return (
@@ -164,28 +182,86 @@ export function StageDeuxiemePaire() {
                   </button>
                 </div>
               </div>
-              <div className="mt-4 grid max-h-[420px] gap-2 overflow-y-auto pr-1 lg:grid-cols-2">
-                {candidates.map((p) => (
+              {/* 1. L'usage : c'est lui qui restreint le catalogue. */}
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {(Object.keys(SECOND_PAIR_LABELS) as SecondPairIntent[]).map((i) => (
                   <button
-                    key={p.id}
+                    key={i}
                     type="button"
-                    data-selected={second.productId === p.id}
+                    data-selected={intent === i}
                     onClick={() => {
-                      setActiveEquipment(2)
-                      selectProduct(p.labId, p.id)
+                      setIntent(i)
+                      // Même amincissement que la paire principale, par défaut.
+                      setIndex(firstProduct.index ?? null)
                     }}
-                    className="choice-card flex-row items-center justify-between gap-3 p-4"
+                    className="choice-card min-h-[120px] p-5"
                   >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm text-ivory">{p.displayName}</span>
-                      <span className="mt-1 flex gap-1.5">
-                        <Pill>{SALES_FAMILY_LABELS[familyOf(p)]}</Pill>
-                        <Pill>{TIER_LABELS[tierOf(p)]}</Pill>
-                      </span>
+                    <span className="font-display text-lg text-ivory">{SECOND_PAIR_LABELS[i]}</span>
+                    <span className="mt-1.5 text-xs leading-relaxed text-ink-300">
+                      {SECOND_PAIR_PITCH[i]}
                     </span>
                   </button>
                 ))}
               </div>
+
+              {/* 2. L'amincissement, celui de la première paire en tête. */}
+              {intent && indexes.length > 1 && (
+                <div className="mt-6">
+                  <span className="eyebrow">Amincissement</span>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {indexes.map((i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setIndex(index === i ? null : i)}
+                        className={cx(
+                          'rounded-full border px-3 py-1.5 text-xs transition-colors',
+                          index === i
+                            ? 'border-brass-500/70 bg-brass-500/12 text-brass-400'
+                            : 'border-white/10 text-ink-300 hover:border-white/25 hover:text-ivory',
+                        )}
+                      >
+                        {INDEX_LABELS[String(i)] ?? `Indice ${i}`}
+                        {firstProduct.index === i && (
+                          <span className="ml-1.5 text-2xs text-ink-500">comme la 1re paire</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Le verre, nommé comme au catalogue. */}
+              {intent && (
+                <div className="mt-6 grid grid-cols-1 gap-2 lg:grid-cols-2">
+                  {candidates.length === 0 && (
+                    <p className="text-sm text-ink-400">
+                      Aucun verre ne correspond à cet usage chez ce laboratoire avec cet
+                      amincissement.
+                    </p>
+                  )}
+                  {candidates.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      data-selected={second.productId === p.id}
+                      onClick={() => {
+                        setActiveEquipment(2)
+                        selectProduct(p.labId, p.id)
+                      }}
+                      className="choice-card flex-row items-center justify-between gap-3 p-4"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm text-ivory">{p.commercialName}</span>
+                        <span className="mt-1 flex gap-1.5">
+                          <Pill>{TIER_LABELS[tierOf(p)]}</Pill>
+                          {p.index && <Pill>Indice {p.index}</Pill>}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </section>

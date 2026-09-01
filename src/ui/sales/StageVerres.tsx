@@ -1,32 +1,48 @@
 /**
- * Choix du verre.
+ * Choix du verre : une question par écran.
  *
- * Le client ne voit jamais SAT822 ni AIA118 : il voit une famille, un niveau
- * de confort, un indice et ce que cela change pour lui. Les options proposees
- * sortent du catalogue EDI reel, filtrees par les compatibilites du
- * laboratoire.
+ * Le client répond à une chose à la fois — le type de vision, la gamme,
+ * l'amincissement, le traitement, puis la photochromie — et la référence
+ * catalogue est résolue à la fin. L'ordre des questions se règle dans
+ * l'administration ; l'écran ne suppose jamais qu'une question précède l'autre.
+ *
+ * Tous les libellés viennent du catalogue du verrier. Rien n'est reformulé.
  */
 
-import { useCallback, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   INDEX_LABELS,
   INDEX_PITCH,
   SALES_FAMILY_LABELS,
   TIER_LABELS,
-  TIER_PITCH,
   familyOf,
   tierOf,
   type SalesFamily,
 } from '@/domain/classify'
-import type { LensProduct, Tier } from '@/domain/types'
-import { computePrice } from '@/domain/pricing'
-import { formatMoney } from '@/domain/pricing'
+import {
+  coatingOptions,
+  emptySelection,
+  gammeOptions,
+  indexOptions,
+  optionOptions,
+  poolFor,
+  resolveProducts,
+  type LensOption,
+  type LensSelection,
+} from '@/domain/lensChoice'
+import type { LensProduct } from '@/domain/types'
+import { computePrice, formatMoney } from '@/domain/pricing'
 import { maxAbsPower } from '@/domain/prescription'
 import { recommend, FREE_EXPLORATION_MESSAGE } from '@/domain/recommendation'
 import { compareIndexes, effectiveDiameterFromBoxing } from '@/domain/thickness'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSaleStore } from '@/state/saleStore'
-import { useSettingsStore, type LensStepId } from '@/state/settingsStore'
+import {
+  LENS_STEP_LABELS,
+  LENS_STEP_QUESTIONS,
+  useSettingsStore,
+  type LensStepId,
+} from '@/state/settingsStore'
 import { EmptyState, Notice, Pill } from '../shared/primitives'
 
 const FAMILY_ICONS: Record<SalesFamily, string> = {
@@ -45,113 +61,94 @@ const FAMILY_PITCH: Record<SalesFamily, string> = {
   specifique: 'Double foyer, verre sans correction, cas particulier.',
 }
 
+/** Une carte de choix, même forme pour toutes les questions. */
+function Choice({
+  title,
+  detail,
+  meta,
+  price,
+  badge,
+  selected,
+  onClick,
+}: {
+  title: string
+  detail?: string
+  meta?: string
+  price?: string
+  badge?: string
+  selected: boolean
+  onClick: () => void
+}) {
+  return (
+    <button type="button" data-selected={selected} onClick={onClick} className="choice-card min-h-[136px] p-5">
+      {badge && (
+        <span className="absolute right-3 top-3">
+          <Pill tone="brass">{badge}</Pill>
+        </span>
+      )}
+      <span className="font-display text-lg leading-snug text-ivory">{title}</span>
+      {detail && <span className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-ink-300">{detail}</span>}
+      <span className="mt-auto flex flex-wrap items-baseline gap-2 pt-4">
+        {price && <span className="num text-base text-brass-400">{price}</span>}
+        {meta && <span className="num text-2xs text-ink-500">{meta}</span>}
+      </span>
+    </button>
+  )
+}
+
 export function StageVerres() {
   const labs = useCatalogStore((s) => s.labs)
   const products = useCatalogStore((s) => s.products)
   const pricing = useSettingsStore((s) => s.pricing)
   const scoped = useSettingsStore((s) => s.scoped)
   const overrides = useSettingsStore((s) => s.overrides)
+  const stepOrder = useSettingsStore((s) => s.preferences.lensStepOrder)
 
   const client = useSaleStore((s) => s.client)
   const prescription = useSaleStore((s) => s.prescription)
-  const equipment = useSaleStore((s) => s.equipments.find((e) => e.rank === s.activeEquipment))
   const activeEquipment = useSaleStore((s) => s.activeEquipment)
+  const equipment = useSaleStore((s) => s.equipments.find((e) => e.rank === s.activeEquipment))
   const selectProduct = useSaleStore((s) => s.selectProduct)
   const next = useSaleStore((s) => s.next)
 
-  const lensStepOrder = useSettingsStore((s) => s.preferences.lensStepOrder)
   const [labId, setLabId] = useState<string>(() => labs[0]?.id ?? '')
-  const [selection, setSelection] = useState<{
-    famille: SalesFamily | null
-    niveau: Tier | null
-    gamme: string | null
-    indice: number | null
-  }>({ famille: null, niveau: null, gamme: null, indice: null })
+  const [selection, setSelection] = useState<LensSelection>(emptySelection)
+  const [stepIndex, setStepIndex] = useState(0)
 
-  const family = selection.famille
-  const tier = selection.niveau
-  const gamme = selection.gamme
-  const index = selection.indice
+  // Une question chasse l'autre : on remonte sur la question, sinon le client
+  // arrive au milieu de la liste precedente sans voir ce qu'on lui demande.
+  const topRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = topRef.current
+    if (!node) return
+    const header = document.querySelector('header')
+    const offset = (header?.getBoundingClientRect().height ?? 0) + 8
+    const y = node.getBoundingClientRect().top + window.scrollY - offset
+    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' })
+  }, [stepIndex])
 
-  /**
-   * Les blocs étant réordonnables, aucun ne peut supposer qu'un autre a déjà
-   * répondu. Chacun calcule donc ses options sur le catalogue filtré par tous
-   * les *autres* choix : ce qui reste affiché est toujours réellement
-   * atteignable, quel que soit l'ordre de présentation.
-   */
-  const poolExcluding = useCallback(
-    (ignore: LensStepId | null) =>
-      products.filter((p) => {
-        if (p.labId !== labId || !p.active) return false
-        if (ignore !== 'famille' && selection.famille && familyOf(p) !== selection.famille) return false
-        if (ignore !== 'niveau' && selection.niveau && tierOf(p) !== selection.niveau) return false
-        if (ignore !== 'gamme' && selection.gamme && (p.family ?? 'Autres') !== selection.gamme) return false
-        if (ignore !== 'indice' && selection.indice != null && p.index !== selection.indice) return false
-        return true
-      }),
-    [products, labId, selection],
+  const labProducts = useMemo(
+    () => products.filter((p) => p.labId === labId && p.active),
+    [products, labId],
   )
-
-  /**
-   * Choisir une valeur, ou la retirer si on reclique dessus. Si la combinaison
-   * obtenue ne correspond plus à aucune référence, les autres critères sont
-   * libérés : le dernier choix de l'opticien prime, l'écran ne se vide jamais.
-   */
-  const choose = (key: LensStepId, value: SalesFamily | Tier | string | number | null) =>
-    setSelection((current) => {
-      const next = { ...current, [key]: current[key] === value ? null : value }
-      const reachable = products.some((p) => {
-        if (p.labId !== labId || !p.active) return false
-        if (next.famille && familyOf(p) !== next.famille) return false
-        if (next.niveau && tierOf(p) !== next.niveau) return false
-        if (next.gamme && (p.family ?? 'Autres') !== next.gamme) return false
-        if (next.indice != null && p.index !== next.indice) return false
-        return true
-      })
-      if (reachable) return next
-      return { famille: null, niveau: null, gamme: null, indice: null, [key]: next[key] }
-    })
 
   const advice = useMemo(() => recommend(client, prescription), [client, prescription])
   const power = maxAbsPower(prescription)
+  const frame = equipment?.frame
 
-  const familyPool = useMemo(() => poolExcluding('famille'), [poolExcluding])
-  const tierPool = useMemo(() => poolExcluding('niveau'), [poolExcluding])
-  const gammePool = useMemo(() => poolExcluding('gamme'), [poolExcluding])
-  const indexPool = useMemo(() => poolExcluding('indice'), [poolExcluding])
+  const step: LensStepId | undefined = stepOrder[stepIndex]
+  const isLastStep = stepIndex >= stepOrder.length - 1
 
-  const availableTiers = useMemo(() => {
-    const set = new Set<Tier>()
-    for (const p of tierPool) set.add(tierOf(p))
-    return (['essentiel', 'confort', 'premium'] as Tier[]).filter((t) => set.has(t))
-  }, [tierPool])
-
-  /** Gammes proposables : le client choisit une gamme, pas une référence. */
-  const availableGammes = useMemo(() => {
-    const map = new Map<string, { name: string; count: number; products: LensProduct[] }>()
-    for (const p of gammePool) {
-      const key = p.family ?? 'Autres'
-      const row = map.get(key) ?? { name: key, count: 0, products: [] }
-      row.count++
-      row.products.push(p)
-      map.set(key, row)
-    }
-    return [...map.values()].sort((a, b) => b.count - a.count)
-  }, [gammePool])
-
-  const availableIndexes = useMemo(() => {
-    const set = new Set<number>()
-    for (const p of indexPool) if (p.index != null) set.add(p.index)
-    return [...set].sort((a, b) => a - b)
-  }, [indexPool])
-
-  const candidates = useMemo(
-    () => poolExcluding(null).slice().sort((a, b) => (a.listPriceHt ?? 1e9) - (b.listPriceHt ?? 1e9)),
-    [poolExcluding],
+  /** Le catalogue filtré par tout sauf la question posée. */
+  const pool = useMemo(
+    () => poolFor(labProducts, selection, step ?? null),
+    [labProducts, selection, step],
   )
 
-  const priceOf = (product: LensProduct) => {
-    const r = computePrice(
+  const resolved = useMemo(() => resolveProducts(labProducts, selection), [labProducts, selection])
+
+  const priceOf = (product: LensProduct) =>
+    computePrice(
       {
         productId: product.id,
         labId: product.labId,
@@ -161,20 +158,14 @@ export function StageVerres() {
       pricing,
       scoped,
       overrides.get(product.id),
-    )
-    return r.sellingPriceTtc
+    ).sellingPriceTtc
+
+  /** Prix d'appel d'un groupe : le moins cher, tel qu'il sera facturé. */
+  const fromPrice = (bucket: LensProduct[]) => {
+    const prices = bucket.map(priceOf).filter((v): v is number => v != null)
+    return prices.length ? formatMoney(Math.min(...prices)) : undefined
   }
 
-  /** Prix d'appel par niveau : la carte annonce « à partir de ». */
-  const tierPrice = (t: Tier) => {
-    const prices = tierPool
-      .filter((p) => tierOf(p) === t)
-      .map(priceOf)
-      .filter((v): v is number => v != null)
-    return prices.length ? Math.min(...prices) : null
-  }
-
-  const frame = equipment?.frame
   const thickness = useMemo(() => {
     if (power == null) return null
     const ed = effectiveDiameterFromBoxing({
@@ -182,9 +173,31 @@ export function StageVerres() {
       b: frame?.b ?? undefined,
       ed: frame?.ed ?? undefined,
     })
-    const list = availableIndexes.length ? availableIndexes : [1.5, 1.6, 1.67, 1.74]
-    return compareIndexes({ power, effectiveDiameter: ed ?? 55 }, list)
-  }, [power, frame, availableIndexes])
+    const indices = indexOptions(poolFor(labProducts, selection, 'indice')).map((o) => o.value)
+    if (indices.length < 2) return null
+    return {
+      diameter: ed ?? 55,
+      measured: ed != null,
+      rows: compareIndexes({ power, effectiveDiameter: ed ?? 55 }, indices),
+    }
+  }, [power, frame, labProducts, selection])
+
+  // Dès qu'une seule référence subsiste, elle devient l'équipement retenu.
+  useEffect(() => {
+    if (resolved.length === 1 && equipment?.productId !== resolved[0].id) {
+      selectProduct(resolved[0].labId, resolved[0].id)
+    }
+  }, [resolved, equipment?.productId, selectProduct])
+
+  const answer = (patch: Partial<LensSelection>) => {
+    setSelection((current) => ({ ...current, ...patch }))
+    if (!isLastStep) setStepIndex((i) => i + 1)
+  }
+
+  const restart = () => {
+    setSelection(emptySelection())
+    setStepIndex(0)
+  }
 
   if (!labs.length) {
     return (
@@ -192,182 +205,47 @@ export function StageVerres() {
         <EmptyState
           icon="⊘"
           title="Aucun catalogue chargé"
-          message="Importez le catalogue EDI d’un laboratoire dans l’administration. Le parcours de vente se construit à partir des références réelles, pas d’exemples fictifs."
+          message="Importez le catalogue EDI d’un laboratoire dans l’administration. Le parcours se construit à partir des références réelles."
         />
       </div>
     )
   }
 
-  /**
-   * Chaque bloc est rendu à la demande, dans l'ordre configuré. Un bloc dont
-   * les options ne dépendent pas encore d'un choix reste utilisable : c'est ce
-   * qui permet de commencer par l'amincissement plutôt que par la famille.
-   */
-  const blockRenderers: Record<LensStepId, () => JSX.Element | null> = {
-    famille: () =>
-      true ? (
-<div className="mt-9 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
-          {(Object.keys(SALES_FAMILY_LABELS) as SalesFamily[]).map((f) => {
-            const count = familyPool.filter((p) => familyOf(p) === f).length
-            const isAdvised = advice.confidence !== 'aucune' && advice.family === f
-            return (
-              <button
-                key={f}
-                type="button"
-                disabled={count === 0}
-                data-selected={family === f}
-                onClick={() => choose('famille', f)}
-                className="choice-card min-h-[164px] disabled:opacity-30"
-              >
-                {isAdvised && (
-                  <span className="absolute right-3 top-3">
-                    <Pill tone="brass">Conseillé</Pill>
-                  </span>
-                )}
-                <span className="mb-3 text-2xl text-brass-400">{FAMILY_ICONS[f]}</span>
-                <span className="font-display text-lg text-ivory">{SALES_FAMILY_LABELS[f]}</span>
-                <span className="mt-1.5 text-xs leading-relaxed text-ink-300">{FAMILY_PITCH[f]}</span>
-                <span className="num mt-auto pt-3 text-2xs text-ink-500">{count} références</span>
-              </button>
-            )
-          })}
-        </div>
-      ) : null,
-    niveau: () =>
-      availableTiers.length > 0 ? (
-          <section className="mt-12">
-            <span className="eyebrow">Quel niveau de confort&nbsp;?</span>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
-              {availableTiers.map((t) => {
-                const from = tierPrice(t)
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    data-selected={tier === t}
-                    onClick={() => choose('niveau', t)}
-                    className="choice-card min-h-[180px] p-6"
-                  >
-                    {t === 'premium' && (
-                      <span className="absolute right-4 top-4">
-                        <Pill tone="brass">Le plus confortable</Pill>
-                      </span>
-                    )}
-                    <span className="font-display text-2xl text-ivory">{TIER_LABELS[t]}</span>
-                    <span className="mt-2 text-sm leading-relaxed text-ink-300">{TIER_PITCH[t]}</span>
-                    <span className="mt-auto pt-5">
-                      <span className="eyebrow block">À partir de</span>
-                      <span className="num text-xl text-brass-400">{formatMoney(from)}</span>
-                      <span className="ml-1 text-xs text-ink-400">la paire</span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-      ) : null,
-    gamme: () =>
-      availableGammes.length > 1 ? (
-          <section className="mt-12">
-            <span className="eyebrow">Quelle gamme&nbsp;?</span>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {availableGammes.slice(0, 9).map((g) => {
-                const prices = g.products.map(priceOf).filter((v): v is number => v != null)
-                const from = prices.length ? Math.min(...prices) : null
-                const sample = g.products[0]
-                return (
-                  <button
-                    key={g.name}
-                    type="button"
-                    data-selected={gamme === g.name}
-                    onClick={() => choose('gamme', g.name)}
-                    className="choice-card min-h-[140px] p-5"
-                  >
-                    <span className="font-display text-lg text-ivory">{g.name}</span>
-                    {sample?.description && (
-                      <span className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-300">
-                        {sample.description.split(',').slice(1).join(',').trim() || sample.description}
-                      </span>
-                    )}
-                    <span className="mt-auto flex items-baseline gap-2 pt-4">
-                      <span className="num text-base text-brass-400">{formatMoney(from)}</span>
-                      <span className="num text-2xs text-ink-500">{g.count} déclinaisons</span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-      ) : null,
-    indice: () =>
-      availableIndexes.length > 0 ? (
-          <section className="mt-12">
-            <span className="eyebrow">Quelle finesse de verre&nbsp;?</span>
-            {power == null && (
-              <p className="mt-2 max-w-2xl text-sm text-ink-400">
-                Sans correction saisie, l’épaisseur ne peut pas être estimée. Les indices restent
-                disponibles librement.
-              </p>
-            )}
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {availableIndexes.map((i) => {
-                const row = thickness?.find((t) => t.index === i)
-                const advised = advice.suggestedIndexes[0] === i
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    data-selected={index === i}
-                    onClick={() => choose('indice', i)}
-                    className="choice-card min-h-[150px] p-5"
-                  >
-                    {advised && (
-                      <span className="absolute right-3 top-3">
-                        <Pill tone="brass">Adapté</Pill>
-                      </span>
-                    )}
-                    <span className="font-display text-lg text-ivory">
-                      {INDEX_LABELS[String(i)] ?? `Indice ${i}`}
-                    </span>
-                    <span className="mt-1.5 text-xs leading-relaxed text-ink-300">
-                      {INDEX_PITCH[String(i)] ?? 'Indice disponible au catalogue.'}
-                    </span>
-                    {row && row.gainVsFirstMm > 0 && (
-                      <span className="num mt-auto pt-3 text-xs text-jade-500">
-                        −{row.gainVsFirstMm} mm au bord ({row.gainVsFirstPct} % plus fin)
-                      </span>
-                    )}
-                    {row && row.gainVsFirstMm === 0 && (
-                      <span className="num mt-auto pt-3 text-xs text-ink-500">
-                        Épaisseur de référence {row.visibleThickness} mm
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-            {thickness && (
-              <p className="mt-3 text-xs text-ink-500">
-                Épaisseurs estimées géométriquement à partir de la correction et du calibre. Pour un
-                chiffre de fabrication, il faut le contour réel du calibre.
-              </p>
-            )}
-          </section>
-      ) : null,
-  }
+  /** Les réponses déjà données, cliquables pour revenir en arrière. */
+  const trail = stepOrder.slice(0, stepIndex).map((id) => {
+    const value = selection[id]
+    let label = '—'
+    if (id === 'famille' && value) label = SALES_FAMILY_LABELS[value as SalesFamily]
+    else if (id === 'indice' && value != null) label = `Indice ${value}`
+    else if (id === 'traitement' && value) {
+      label =
+        coatingOptions(labProducts).find((o) => o.value === value)?.label ?? String(value)
+    } else if (value != null) label = String(value)
+    return { id, label }
+  })
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
+    <div ref={topRef} className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <span className="eyebrow">Équipement {activeEquipment}</span>
+          <div className="min-w-0">
+            <span className="eyebrow">
+              Équipement {activeEquipment} · étape {Math.min(stepIndex + 1, stepOrder.length)} sur{' '}
+              {stepOrder.length}
+            </span>
             <h1 className="display-1 mt-3 text-ivory">
-              {family ? SALES_FAMILY_LABELS[family] : 'Quel type de vision ?'}
+              {step ? LENS_STEP_QUESTIONS[step] : 'Verre retenu'}
             </h1>
           </div>
           {labs.length > 1 && (
-            <select className="field w-52" value={labId} onChange={(e) => setLabId(e.target.value)}>
+            <select
+              className="field w-52"
+              value={labId}
+              onChange={(e) => {
+                setLabId(e.target.value)
+                restart()
+              }}
+            >
               {labs.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -377,92 +255,225 @@ export function StageVerres() {
           )}
         </div>
 
-        {advice.confidence === 'aucune' ? (
-          <div className="mt-5 max-w-3xl">
-            <Notice tone="info">{FREE_EXPLORATION_MESSAGE}</Notice>
-          </div>
-        ) : (
-          <div className="mt-5 max-w-3xl space-y-2">
-            {advice.arguments.slice(0, 2).map((a) => (
-              <p key={a} className="text-sm leading-relaxed text-ink-200">
-                {a}
-              </p>
+        {trail.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {trail.map((entry, i) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => setStepIndex(i)}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-2xs text-ink-300 transition-colors hover:border-brass-500/40 hover:text-ivory"
+              >
+                {LENS_STEP_LABELS[entry.id]} · <span className="text-ivory">{entry.label}</span>
+              </button>
             ))}
+            <button type="button" className="btn-quiet px-2 text-2xs" onClick={restart}>
+              Recommencer
+            </button>
           </div>
         )}
 
-        {/* Les blocs de choix, dans l'ordre décidé par l'opticien. */}
-        {lensStepOrder.map((step) => (
-          <div key={step}>{blockRenderers[step]()}</div>
-        ))}
+        {stepIndex === 0 &&
+          (advice.confidence === 'aucune' ? (
+            <div className="mt-5 max-w-3xl">
+              <Notice tone="info">{FREE_EXPLORATION_MESSAGE}</Notice>
+            </div>
+          ) : (
+            <div className="mt-5 max-w-3xl space-y-2">
+              {advice.arguments.slice(0, 2).map((a) => (
+                <p key={a} className="text-sm leading-relaxed text-ink-200">
+                  {a}
+                </p>
+              ))}
+            </div>
+          ))}
 
-        {/* 5. Reference retenue */}
-        {family && (
+        {/* ---------- La question du moment ---------- */}
+        <section className="mt-8">
+          {step === 'famille' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
+              {(Object.keys(SALES_FAMILY_LABELS) as SalesFamily[]).map((f) => {
+                const bucket = pool.filter((p) => familyOf(p) === f)
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    disabled={bucket.length === 0}
+                    data-selected={selection.famille === f}
+                    onClick={() => answer({ famille: f, gamme: null, indice: null, traitement: null, option: null })}
+                    className="choice-card min-h-[164px] disabled:opacity-30"
+                  >
+                    {advice.confidence !== 'aucune' && advice.family === f && (
+                      <span className="absolute right-3 top-3">
+                        <Pill tone="brass">Conseillé</Pill>
+                      </span>
+                    )}
+                    <span className="mb-3 text-2xl text-brass-400">{FAMILY_ICONS[f]}</span>
+                    <span className="font-display text-lg text-ivory">{SALES_FAMILY_LABELS[f]}</span>
+                    <span className="mt-1.5 text-xs leading-relaxed text-ink-300">{FAMILY_PITCH[f]}</span>
+                    <span className="num mt-auto pt-3 text-2xs text-ink-500">
+                      {bucket.length} références
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {step === 'gamme' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {gammeOptions(pool)
+                .slice(0, 12)
+                .map((o) => (
+                  <Choice
+                    key={o.value}
+                    title={o.value}
+                    detail={o.sublabel}
+                    price={fromPrice(o.products)}
+                    meta={`${o.count} déclinaisons`}
+                    badge={TIER_LABELS[tierOf(o.products[0])]}
+                    selected={selection.gamme === o.value}
+                    onClick={() => answer({ gamme: o.value, indice: null, traitement: null, option: null })}
+                  />
+                ))}
+            </div>
+          )}
+
+          {step === 'indice' && (
+            <>
+              {power == null && (
+                <p className="mb-4 max-w-2xl text-sm text-ink-400">
+                  Sans correction saisie, l’épaisseur ne peut pas être estimée. Les indices restent
+                  disponibles librement.
+                </p>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {indexOptions(pool).map((o) => {
+                  const row = thickness?.rows.find((r) => r.index === o.value)
+                  return (
+                    <Choice
+                      key={o.value}
+                      title={INDEX_LABELS[String(o.value)] ?? `Indice ${o.value}`}
+                      detail={INDEX_PITCH[String(o.value)] ?? 'Indice disponible au catalogue.'}
+                      price={fromPrice(o.products)}
+                      meta={
+                        row
+                          ? row.gainVsFirstMm > 0
+                            ? `−${row.gainVsFirstMm} mm au bord`
+                            : `${row.visibleThickness} mm au bord`
+                          : undefined
+                      }
+                      badge={advice.suggestedIndexes[0] === o.value ? 'Adapté' : undefined}
+                      selected={selection.indice === o.value}
+                      onClick={() => answer({ indice: o.value, traitement: null, option: null })}
+                    />
+                  )
+                })}
+              </div>
+              {thickness && (
+                <p className="mt-3 text-xs text-ink-500">
+                  Épaisseurs estimées pour {power! > 0 ? '+' : ''}
+                  {power!.toFixed(2)} dioptries sur un calibre de {thickness.diameter} mm
+                  {thickness.measured ? ' (relevé sur la monture)' : ' (valeur par défaut)'}. Pour un
+                  chiffre de fabrication, il faut le contour réel du calibre.
+                </p>
+              )}
+            </>
+          )}
+
+          {step === 'traitement' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {coatingOptions(pool).map((o) => (
+                <Choice
+                  key={o.value}
+                  title={o.label}
+                  price={fromPrice(o.products)}
+                  meta={`${o.count} référence(s)`}
+                  selected={selection.traitement === o.value}
+                  onClick={() => answer({ traitement: o.value, option: null })}
+                />
+              ))}
+            </div>
+          )}
+
+          {step === 'option' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {optionOptions(pool).map((o) => (
+                <Choice
+                  key={o.value}
+                  title={o.label}
+                  detail={o.sublabel}
+                  price={fromPrice(o.products)}
+                  meta={`${o.count} référence(s)`}
+                  selected={selection.option === o.value}
+                  onClick={() => answer({ option: o.value as LensOption })}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ---------- La référence retenue ---------- */}
+        {isLastStep && selection.option != null && (
           <section className="mt-12">
             <div className="flex items-baseline justify-between gap-4">
               <span className="eyebrow">Verre retenu</span>
               <span className="num text-2xs text-ink-500">
-                {candidates.length.toLocaleString('fr-FR')} référence(s) compatible(s)
+                {resolved.length.toLocaleString('fr-FR')} référence(s)
               </span>
             </div>
-            {candidates.length > 12 && (
-              <p className="mt-2 text-xs text-ink-500">
-                Les 12 références les moins chères sont affichées. Affinez la gamme ou l’indice pour
-                réduire la liste.
-              </p>
-            )}
-            {candidates.length === 0 ? (
+            {resolved.length === 0 ? (
               <p className="mt-4 text-sm text-ink-400">
-                Aucune référence ne correspond à cette combinaison chez ce laboratoire. Modifiez le
-                niveau ou l’indice.
+                Aucune référence ne réunit ces choix chez ce laboratoire. Revenez sur une étape.
               </p>
             ) : (
               <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-                {candidates.slice(0, 12).map((p) => {
-                  const price = priceOf(p)
-                  const selected = equipment?.productId === p.id
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      data-selected={selected}
-                      onClick={() => selectProduct(p.labId, p.id)}
-                      className="choice-card flex-row items-center justify-between gap-4 p-5"
-                    >
-                      <span className="min-w-0">
-                        <span className="block font-display text-base text-ivory">{p.commercialName}</span>
-                        <span className="mt-0.5 block text-xs text-ink-400">{p.displayName}</span>
-                        <span className="mt-1 flex flex-wrap gap-1.5">
-                          {p.coatingLabel && <Pill>{p.coatingLabel}</Pill>}
-                          {p.photochromic && <Pill>Photochromique</Pill>}
-                          {p.polarized && <Pill>Polarisé</Pill>}
-                          {p.blueFilter && <Pill>Lumière bleue</Pill>}
-                          {p.minFittingHeight && <Pill>Hauteur min {p.minFittingHeight} mm</Pill>}
-                        </span>
+                {resolved.slice(0, 6).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    data-selected={equipment?.productId === p.id}
+                    onClick={() => selectProduct(p.labId, p.id)}
+                    className="choice-card flex-row items-center justify-between gap-4 p-5"
+                  >
+                    <span className="min-w-0">
+                      {/* Le nom du catalogue, jamais un libellé reconstruit. */}
+                      <span className="block font-display text-base text-ivory">{p.commercialName}</span>
+                      {p.description && (
+                        <span className="mt-1 line-clamp-2 block text-xs text-ink-400">{p.description}</span>
+                      )}
+                      <span className="mt-1.5 flex flex-wrap gap-1.5">
+                        {p.minFittingHeight && <Pill>Hauteur min {p.minFittingHeight} mm</Pill>}
+                        {p.uvNm && <Pill>UV {p.uvNm} nm</Pill>}
                       </span>
-                      <span className="shrink-0 text-right">
-                        <span className="num block text-lg text-brass-400">{formatMoney(price)}</span>
-                        <span className="text-2xs text-ink-400">la paire</span>
-                      </span>
-                    </button>
-                  )
-                })}
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="num block text-lg text-brass-400">{formatMoney(priceOf(p))}</span>
+                      <span className="text-2xs text-ink-400">la paire</span>
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
           </section>
         )}
 
-        <div className="mt-12 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={!equipment?.productId}
-            onClick={next}
-          >
+        <div className="mt-10 flex flex-wrap items-center gap-3">
+          {stepIndex > 0 && (
+            <button type="button" className="btn-ghost" onClick={() => setStepIndex((i) => i - 1)}>
+              ← Question précédente
+            </button>
+          )}
+          {!isLastStep && step && selection[step] != null && (
+            <button type="button" className="btn-ghost" onClick={() => setStepIndex((i) => i + 1)}>
+              Question suivante →
+            </button>
+          )}
+          <button type="button" className="btn-primary" disabled={!equipment?.productId} onClick={next}>
             Continuer
           </button>
           {!equipment?.productId && (
-            <span className="text-xs text-ink-400">Choisissez un verre pour poursuivre.</span>
+            <span className="text-xs text-ink-400">Répondez aux questions pour arrêter le verre.</span>
           )}
         </div>
       </div>

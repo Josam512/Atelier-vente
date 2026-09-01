@@ -119,6 +119,31 @@ describe('rapprochement avec le catalogue', () => {
     expect(matches[0].reasons.join(' ')).toContain('Modèle')
   })
 
+  it('ne confond pas le code coloris avec la référence modèle', () => {
+    // « ADAM C08 » : C08 est un coloris. Le prendre pour un modèle ferait
+    // remonter toutes les montures partageant ce coloris avant la bonne.
+    const reading = readFrameText('ANDY BROOK ADAM C08 47-23 145', ['Andy Brook'])
+    expect(reading.colorCode).toBe('C08')
+    expect(reading.modelTokens).toContain('ADAM')
+    expect(reading.modelTokens).not.toContain('C08')
+  })
+
+  it('classe en tête le bon coloris quand le code porte une lettre de finition', () => {
+    const andy = resolve(__dirname, '../../../samples/ANDYBROOK_CM_EXTRAIT.CM.txt')
+    const catalogue = parseFrameCatalog(readFileSync(andy, 'utf8'), { fileName: 'andy.CM' }).frames
+    const reading = readFrameText('ADRIAN C39B 49▫22 145', ['Andy Brook'])
+    expect(reading.colorCode).toBe('C39B')
+    expect(reading.modelTokens).not.toContain('C39B')
+    const [best] = matchFrames(reading, catalogue)
+    expect(best.frame.model).toBe('ADRIAN')
+    expect(best.frame.colorCode).toBe('C39B')
+  })
+
+  it('lit un code-barres à quatorze chiffres', () => {
+    // Les GTIN-14 portent un zéro de tête que l'EAN-13 n'a pas.
+    expect(readFrameText('03760311802904').gtin).toBe('03760311802904')
+  })
+
   it('ne propose rien sur les seules cotes', () => {
     // Des cotes sans marque ni modèle correspondraient à des centaines de montures.
     expect(matchFrames(readFrameText('52▫18 145'), frames)).toHaveLength(0)

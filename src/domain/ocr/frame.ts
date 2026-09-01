@@ -43,8 +43,8 @@ const SIZES_RE =
 /** Calibre et pont seuls, sans longueur de branche. */
 const SIZES_PAIR_RE = /\b(\d{2})\s*(?:[-–—x×/]|\s)\s*(\d{2})\b/
 
-/** Un code-barres est une suite de 12 ou 13 chiffres isolée du reste. */
-const GTIN_RE = /(?:^|[^0-9])(\d{12,13})(?![0-9])/
+/** Un code-barres compte 12 à 14 chiffres : EAN-13, UPC-12, GTIN-14. */
+const GTIN_RE = /(?:^|[^0-9])(\d{12,14})(?![0-9])/
 
 const NOISE = new Set([
   'MADE', 'IN', 'ITALY', 'CHINA', 'JAPAN', 'FRANCE', 'CE', 'TM', 'R', 'MOD',
@@ -122,19 +122,31 @@ export function readFrameText(rawText: string, knownBrands: string[] = []): Fram
     .filter((t) => !NOISE.has(t))
     .filter((t) => !consumed.has(t))
 
+  // Un code coloris — C08, 807, KB7, C39B — s'écrit une ou deux lettres
+  // suivies de chiffres, parfois d'une lettre de finition, ou trois caractères
+  // courts. Le confondre avec une référence modèle ferait remonter toutes les
+  // montures partageant ce coloris au lieu de la bonne.
+  const isColorCode = (token: string) =>
+    /^[A-Z]{1,2}\d{2,3}[A-Z]?$/.test(token) || /^\d{3}$/.test(token) || /^[A-Z]{2}\d$/.test(token)
+
   for (const token of tokens) {
     if (reading.brand && clean(reading.brand).split(' ').includes(token)) continue
+    if (isColorCode(token)) {
+      if (!reading.colorCode) reading.colorCode = token
+      continue
+    }
     // Une référence modèle porte au moins une lettre, ou une suite d'au moins
     // quatre chiffres. Deux chiffres isolés sont une cote, pas un modèle.
     if (!/^[A-Z0-9][A-Z0-9/.-]{2,}$/.test(token)) continue
     if (/[A-Z]/.test(token) || /\d{4,}/.test(token)) reading.modelTokens.push(token)
   }
 
-  // Le coloris est un code court de trois caractères, souvent purement numérique.
-  const colorCandidate = tokens.find(
-    (t) => /^[A-Z0-9]{3}$/.test(t) && !reading.modelTokens.includes(t) && t !== String(reading.sizeA),
-  )
-  if (colorCandidate) reading.colorCode = colorCandidate
+  if (!reading.colorCode) {
+    const fallback = tokens.find(
+      (t) => /^[A-Z0-9]{3}$/.test(t) && !reading.modelTokens.includes(t) && t !== String(reading.sizeA),
+    )
+    if (fallback) reading.colorCode = fallback
+  }
 
   return reading
 }
@@ -172,11 +184,13 @@ export function matchFrames(
       reasons.push('Marque')
     }
 
-    const frameRef = normalizeRef(`${frame.model} ${frame.reference}`)
+    // On confronte au seul champ modèle : la référence complète contient le
+    // coloris, et ferait correspondre n'importe quelle monture du même coloris.
+    const frameModel = normalizeRef(frame.model)
     for (const token of reading.modelTokens) {
       const key = normalizeRef(token)
-      if (key.length >= 3 && frameRef.includes(key)) {
-        score += 30
+      if (key.length >= 3 && frameModel.includes(key)) {
+        score += 40
         reasons.push(`Modèle « ${token} »`)
         break
       }

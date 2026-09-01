@@ -1,14 +1,27 @@
 /** Mesures : saisie manuelle, aucune obligation, tout peut rester vide. */
 
-import { useSaleStore } from '@/state/saleStore'
+import { useSaleStore, type Measurements } from '@/state/saleStore'
 import { Notice, NumberField } from '../shared/primitives'
 
-const FIELDS: Array<{ key: keyof ReturnType<typeof useSaleStore.getState>['measurements']; label: string; unit: string; hint?: string }> = [
-  { key: 'pdTotal', label: 'Écart pupillaire total', unit: 'mm' },
-  { key: 'pdRight', label: 'Demi-écart droit', unit: 'mm' },
-  { key: 'pdLeft', label: 'Demi-écart gauche', unit: 'mm' },
-  { key: 'heightRight', label: 'Hauteur droite', unit: 'mm' },
-  { key: 'heightLeft', label: 'Hauteur gauche', unit: 'mm' },
+/**
+ * Les mesures vont par paire.
+ *
+ * Un opticien lit un demi-écart droit en regard du gauche, jamais l'un sous
+ * l'autre. L'écart total ne se saisit pas : il se déduit des deux demi-écarts,
+ * qui sont les seules valeurs réellement utilisées au centrage.
+ */
+const PAIRS: Array<{
+  label: string
+  unit: string
+  right: keyof Measurements
+  left: keyof Measurements
+  hint?: string
+}> = [
+  { label: 'Demi-écart pupillaire', unit: 'mm', right: 'pdRight', left: 'pdLeft' },
+  { label: 'Hauteur de montage', unit: 'mm', right: 'heightRight', left: 'heightLeft' },
+]
+
+const SINGLES: Array<{ key: keyof Measurements; label: string; unit: string; hint?: string }> = [
   { key: 'vertex', label: 'Distance verre-œil', unit: 'mm', hint: 'Utile aux fortes corrections' },
   { key: 'pantoscopic', label: 'Angle pantoscopique', unit: '°' },
   { key: 'wrap', label: 'Galbe', unit: '°' },
@@ -29,25 +42,62 @@ export function StageMesures() {
           normalement.
         </p>
 
-        <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {FIELDS.map((f) => (
-            <div key={String(f.key)}>
-              <label className="field-label">{f.label}</label>
-              <NumberField
-                placeholder="—"
-                suffix={f.unit}
-                value={measurements[f.key] ?? null}
-                onChange={(v) => setMeasurements({ [f.key]: v })}
-              />
-              {f.hint && <p className="mt-1 text-xs text-ink-400">{f.hint}</p>}
-            </div>
-          ))}
+        <div className="mt-8 space-y-5">
+          {PAIRS.map((pair) => {
+            const right = measurements[pair.right]
+            const left = measurements[pair.left]
+            const total = right != null && left != null ? Math.round((right + left) * 10) / 10 : null
+            return (
+              <div key={pair.label}>
+                <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="eyebrow">{pair.label}</span>
+                  {pair.right === 'pdRight' && total != null && (
+                    <span className="num text-2xs text-ink-400">écart total {total} mm</span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {(
+                    [
+                      ['Droit', pair.right],
+                      ['Gauche', pair.left],
+                    ] as const
+                  ).map(([side, key]) => (
+                    <div key={key}>
+                      <label className="mb-1 block text-2xs text-ink-400">{side}</label>
+                      <NumberField
+                        placeholder="—"
+                        suffix={pair.unit}
+                        value={measurements[key] ?? null}
+                        onChange={(v) => setMeasurements({ [key]: v })}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {pair.hint && <p className="mt-1 text-xs text-ink-400">{pair.hint}</p>}
+              </div>
+            )
+          })}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {SINGLES.map((f) => (
+              <div key={String(f.key)}>
+                <label className="field-label">{f.label}</label>
+                <NumberField
+                  placeholder="—"
+                  suffix={f.unit}
+                  value={measurements[f.key] ?? null}
+                  onChange={(v) => setMeasurements({ [f.key]: v })}
+                />
+                {f.hint && <p className="mt-1 text-xs text-ink-400">{f.hint}</p>}
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="mt-6">
           <Notice tone="info">
-            L’écart pupillaire sert au calcul du décentrement, donc au diamètre réellement taillé :
-            c’est lui qui décide de l’épaisseur au bord.
+            Les demi-écarts servent au calcul du décentrement, donc au diamètre réellement taillé :
+            c’est lui qui décide de l’épaisseur au bord. L’écart total s’en déduit.
           </Notice>
         </div>
 

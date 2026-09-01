@@ -44,10 +44,29 @@
 **Vente**
 - Dossier client, correction en listes déroulantes, transposition cylindrique
   réglable, mesures, monture, verres, options, deuxième paire, récapitulatif.
-- Comparateur Essentiel / Confort / Premium avec prix d'appel réels.
-- Gain d'épaisseur chiffré par indice, 1.74 inclus.
+- Choix du verre en questions successives, une par écran : type de vision,
+  gamme, finesse, traitement, puis verre clair / photochromique / teinté.
+  Le fil des réponses reste affiché et chacune se reprend d'un geste.
+- Les gammes portent le nom du catalogue du laboratoire, jamais un nom
+  inventé : les déclinaisons (matière, traitement, photochromie, teinte)
+  deviennent des réponses aux questions suivantes, pas des gammes distinctes.
+- Amincissements filtrés par la correction, avec le gain d'épaisseur chiffré
+  au bord pour la puissance et le calibre du dossier, 1.74 inclus.
+- Mesures droite et gauche côte à côte ; l'écart total se déduit des
+  demi-écarts au lieu de se saisir.
+- Prestations techniques (cylindre fort, prisme, diamètre réduit, détourage)
+  déduites de la correction et de la monture, jamais proposées au client.
 - Vue client sans aucun élément interne.
 - Historique des dossiers, reprise d'un devis.
+
+**Deuxième paire**
+- Parcours court guidé par l'usage — même équipement de secours, solaire,
+  bureau — au lieu de la liste brute du catalogue.
+- Le type de vision de la première paire est repris : un progressif appelle un
+  progressif, avec les gammes du même laboratoire.
+- L'amincissement de la première paire est suggéré par défaut, et reste
+  modifiable.
+- Les verres sans correction sont exclus : ils n'équipent personne.
 
 **Montures et formes**
 - Import CSV avec détection et correction de la correspondance de colonnes.
@@ -78,13 +97,20 @@
   partir des autres choix déjà faits.
 
 **Montures**
-- Import EDI .CM : marque, modèle, coloris, côte A, pont, branche, EAN, tarif,
-  photo. Absence de côte B signalée à l'import.
+- Import EDI .CM, deux dialectes reconnus : Safilo (enregistrement 31, tarif en
+  centimes) et Andy Brook (enregistrement 30, tarif en euros). Marque, modèle,
+  coloris, côte A, pont, branche, EAN, tarif, photo. Absence de côte B
+  signalée à l'import.
+- Jeu de caractères détecté fichier par fichier : les catalogues exportés en
+  UTF-8 ne s'affichent plus en « Ã‰caille foncÃ© ».
 - Recherche par modèle, référence ou code-barres, qui remplit les cotes.
 
 **Preview**
 - Build en fichier HTML unique, ouvrable sans serveur, avec 4 418 références
   de démonstration embarquées (gzip + base64).
+- Seconde variante avec le moteur de reconnaissance embarqué : la lecture
+  d'ordonnance et de branche fonctionne alors depuis un simple `file://`,
+  sans serveur ni réseau.
 - Repli automatique quand IndexedDB est indisponible : tout fonctionne en
   mémoire, l'application le signale au lieu d'échouer.
 - Repli automatique quand les Web Workers sont indisponibles : l'analyse EDI
@@ -95,7 +121,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 114 tests automatisés.
+- 218 tests automatisés.
 
 ## Volontairement hors périmètre
 
@@ -112,9 +138,10 @@
 
 ## Limites connues
 
-- **La reconnaissance a besoin d'un serveur.** Le moteur se charge depuis
-  l'application ; un fichier HTML ouvert seul ne peut pas l'utiliser. L'écran
-  l'explique et la saisie manuelle prend le relais.
+- **La reconnaissance pèse lourd dans le fichier autonome.** Le moteur
+  embarqué fait passer la preview de 1,3 Mo à 8,6 Mo. La variante sans moteur
+  reste disponible pour une simple démonstration ; l'application installée,
+  elle, charge le moteur à la demande.
 - **La côte B n'est pas fournie par tous les monturiers.** Safilo ne la
   déclare pas. Sans elle, le diamètre utile ne peut pas être déduit des seules
   cotes boxing : il faut la saisir, ou importer un fichier de forme.

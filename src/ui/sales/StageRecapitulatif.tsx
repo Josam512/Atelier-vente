@@ -93,8 +93,12 @@ export function StageRecapitulatif() {
                     <li key={l.id} className="flex items-center justify-between gap-4 px-5 py-3">
                       <span className="min-w-0">
                         <span className="block truncate text-sm text-ivory">{l.label}</span>
+                        {l.automatic && l.detail && !clientView && (
+                          <span className="block truncate text-2xs text-ink-500">{l.detail}</span>
+                        )}
                         <span className="flex flex-wrap items-center gap-1.5 pt-1">
                           <Pill>{l.kind}</Pill>
+                          {l.automatic && <Pill tone="brass">Automatique</Pill>}
                           {l.quantity > 1 && <span className="num text-2xs text-ink-400">×{l.quantity}</span>}
                           {l.missingPrice && <Pill tone="rust">Tarif non renseigné</Pill>}
                         </span>

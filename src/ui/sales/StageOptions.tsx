@@ -11,6 +11,7 @@
 import { useMemo } from 'react'
 import { computePrice, formatMoney } from '@/domain/pricing'
 import { availableSupplements } from '@/domain/journey'
+import { isClientFacing } from '@/domain/prestations'
 import type { Supplement } from '@/domain/types'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSaleStore } from '@/state/saleStore'
@@ -27,11 +28,6 @@ const GROUPS: Array<{ kind: Supplement['kind']; title: string; blurb: string }> 
     kind: 'teinte',
     title: 'Teintes et solaire',
     blurb: 'Teintes du laboratoire, dégradés, photochromiques, polarisants.',
-  },
-  {
-    kind: 'prestation',
-    title: 'Prestations',
-    blurb: 'Détourage, amincissement spécial, prisme, appairage.',
   },
 ]
 
@@ -62,7 +58,11 @@ export function StageOptions() {
           productId: product.id,
         },
         g.kind,
-      ).filter((s) => catalog.compatibility.get(product.id)?.has(s.code)),
+      )
+        // Détourage, prisme, appairage : des lignes de commande au verrier.
+        // Elles se déduisent du dossier, le client n'a rien à y décider.
+        .filter(isClientFacing)
+        .filter((s) => catalog.compatibility.get(product.id)?.has(s.code)),
     })).filter((g) => g.items.length > 0)
   }, [product, catalog, equipment?.supplementCodes])
 

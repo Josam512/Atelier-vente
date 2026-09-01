@@ -81,6 +81,66 @@ describe('fiches montures', () => {
   })
 })
 
+describe('second dialecte : Andy Brook', () => {
+  const ANDY = resolve(__dirname, '../../../samples/ANDYBROOK_CM_EXTRAIT.CM.txt')
+  let andy: FrameImportResult
+
+  beforeAll(() => {
+    andy = parseFrameCatalog(readFileSync(ANDY, 'utf8'), { fileName: 'ANDYBROOK_CM_EXTRAIT.CM.txt' })
+  })
+
+  it('reconnaît le fichier comme un catalogue montures', () => {
+    expect(isFrameCatalog(readFileSync(ANDY, 'utf8').slice(0, 2000))).toBe(true)
+  })
+
+  it('lit les fiches malgré un numéro d’enregistrement différent', () => {
+    // Safilo publie en 31, Andy Brook en 30 : le dialecte est détecté.
+    expect(andy.frames.length).toBeGreaterThan(400)
+    expect(andy.counts.skippedLines).toBe(0)
+  })
+
+  it('lit marque, modèle, coloris et code coloris', () => {
+    const frame = andy.frames[0]
+    expect(frame.brand).toMatch(/Brook/i)
+    expect(frame.model.length).toBeGreaterThan(1)
+    expect(frame.colorCode).toMatch(/^C/)
+    expect(frame.color!.length).toBeGreaterThan(1)
+  })
+
+  it('lit la côte A et le pont', () => {
+    expect(andy.counts.withSizeA).toBe(andy.counts.frames)
+    expect(andy.counts.withBridge).toBe(andy.counts.frames)
+    for (const f of andy.frames.slice(0, 40)) {
+      expect(f.a!).toBeGreaterThan(35)
+      expect(f.a!).toBeLessThan(70)
+      expect(f.dbl!).toBeGreaterThan(10)
+      expect(f.dbl!).toBeLessThan(30)
+    }
+  })
+
+  it('lit un tarif exprimé en euros, pas en centimes', () => {
+    // Safilo publie 5800 pour 58 €, Andy Brook publie 14.90 pour 14,90 €.
+    for (const f of andy.frames.slice(0, 40)) {
+      expect(f.priceHt!).toBeGreaterThan(5)
+      expect(f.priceHt!).toBeLessThan(500)
+    }
+  })
+
+  it('écarte une longueur de branche invraisemblable', () => {
+    // Ce fournisseur inscrit parfois 60 dans la colonne branche.
+    for (const f of andy.frames) {
+      if (f.templeLength != null) {
+        expect(f.templeLength).toBeGreaterThanOrEqual(100)
+        expect(f.templeLength).toBeLessThanOrEqual(160)
+      }
+    }
+  })
+
+  it('lit le code-barres', () => {
+    expect(andy.frames[0].gtin).toMatch(/^\d{12,14}$/)
+  })
+})
+
 describe('exploitation dans la vente', () => {
   it('retrouve une monture par marque, modèle ou code-barres', () => {
     const frame = result.frames[0]

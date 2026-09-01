@@ -7,6 +7,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react'
+import { decodeEdi } from '@/domain/edi/encoding'
 import {
   FRAME_COLUMN_ALIASES,
   buildFrames,
@@ -63,7 +64,7 @@ export function AdminMontures() {
    */
   const loadCatalog = async (file: File) => {
     const buffer = await file.arrayBuffer()
-    const text = new TextDecoder('iso-8859-1').decode(buffer)
+    const { text } = decodeEdi(buffer)
     setMessage(null)
 
     if (isFrameCatalog(text)) {

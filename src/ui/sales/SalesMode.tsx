@@ -52,6 +52,12 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
     setStageOrder(stages.map((s) => s.id))
   }, [stages])
 
+  // Changer d'etape remet la page en haut : le navigateur, lui, garde la
+  // position de defilement de l'etape precedente.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [stage])
+
   const { priced } = useSaleQuote()
   const View = VIEWS[stage]
   const currentIndex = stages.findIndex((s) => s.id === stage)
@@ -62,7 +68,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
     <div className="flex min-h-screen flex-col bg-ink-950 grain">
       <header
         className={cx(
-          'sticky top-0 z-30 border-b border-white/6 bg-ink-950/85 backdrop-blur-xl transition-all',
+          'sticky top-0 z-30 border-b border-white/6 bg-ink-950 transition-all',
           clientView && 'border-transparent',
         )}
       >
@@ -136,25 +142,12 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
         </div>
 
         {!clientView && (
-          <div className="flex items-center gap-2 overflow-x-auto px-4 pb-2 xl:hidden">
-            {stages.map((s, i) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setStage(s.id)}
-                className={cx(
-                  'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-colors',
-                  stage === s.id
-                    ? 'bg-white/10 text-ivory'
-                    : i < currentIndex
-                      ? 'text-ink-300'
-                      : 'text-ink-500',
-                )}
-              >
-                <span className="num mr-1.5 text-ink-500">{i + 1}</span>
-                {s.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-2 px-4 pb-2 text-xs text-ink-400 xl:hidden">
+            <span className="num shrink-0 text-ink-500">
+              {currentIndex + 1}/{stages.length}
+            </span>
+            <span className="truncate text-ivory">{stages[currentIndex]?.label}</span>
+            {clientName && <span className="ml-auto shrink-0 truncate text-ink-500">{clientName}</span>}
           </div>
         )}
 
@@ -191,13 +184,15 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
         </div>
       )}
 
-      <main key={stage} className="flex-1 animate-fade-in">
+      {/* Le pied de page est collant : sans cette réserve, il recouvre le
+          dernier bouton de l'étape sur un écran de téléphone. */}
+      <main key={stage} className={cx('flex-1 animate-fade-in', !clientView && 'pb-20 sm:pb-16')}>
         <View />
       </main>
 
       {!clientView && (
         <footer
-          className="border-t border-white/6 px-4 py-3 sm:px-6"
+          className="sticky bottom-0 z-20 border-t border-white/6 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3">

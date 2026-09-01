@@ -31,6 +31,28 @@ describe('estimation d epaisseur', () => {
     expect(grand.visibleThickness).toBeGreaterThan(petit.visibleThickness)
   })
 
+  it('reste dans les ordres de grandeur du métier', () => {
+    // Repères d'atelier : un myope de -4.00 en 1.50 sur un calibre de 60 mm
+    // tourne autour de 4 à 6 mm au bord ; un -8.00 autour de 8 à 11 mm.
+    const faible = estimateThickness({ power: -4, effectiveDiameter: 60, index: 1.5 })
+    expect(faible.edgeThickness).toBeGreaterThan(3.5)
+    expect(faible.edgeThickness).toBeLessThan(6.5)
+
+    const forte = estimateThickness({ power: -8, effectiveDiameter: 60, index: 1.5 })
+    expect(forte.edgeThickness).toBeGreaterThan(7)
+    expect(forte.edgeThickness).toBeLessThan(12)
+
+    // Un hypermétrope épaissit au centre, pas au bord.
+    const plus = estimateThickness({ power: 4, effectiveDiameter: 55, index: 1.5 })
+    expect(plus.centerThickness).toBeGreaterThan(plus.edgeThickness)
+  })
+
+  it('ne renvoie jamais une épaisseur absurde sur une correction faible', () => {
+    // Un -1.00 sur un petit calibre ne peut pas donner un bord épais.
+    const r = estimateThickness({ power: -1, effectiveDiameter: 50, index: 1.5 })
+    expect(r.visibleThickness).toBeLessThan(3)
+  })
+
   it('se declare toujours approximative', () => {
     expect(estimateThickness({ ...base, index: 1.6 }).approximate).toBe(true)
   })

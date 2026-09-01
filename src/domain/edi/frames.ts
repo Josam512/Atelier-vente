@@ -43,11 +43,85 @@ export interface FrameImportResult {
   }
 }
 
-/** Champs de la fiche monture `31`. */
-const F = {
+/**
+ * Emplacement des champs, qui varie d'un monturier a l'autre.
+ *
+ * Le format .CM laisse chaque fournisseur numeroter ses colonnes : Safilo
+ * publie ses montures en `31`, Andy Brook en `30;01`, avec des positions
+ * differentes. On decrit donc chaque dialecte plutot que d'en supposer un.
+ */
+interface FrameDialect {
+  /** Type d'enregistrement portant les fiches monture. */
+  record: string
+  /** Position du nombre de references annonce dans l'en-tete, si fiable. */
+  declaredCount?: number
+  reference: number
+  supplierCode?: number
+  upc?: number
+  gtin: number
+  brand: number
+  model: number
+  colorLabel: number
+  colorCode?: number
+  /** Calibre, c'est-a-dire la cote A. */
+  sizeA: number
+  /** Hauteur, la cote B. Rarement fournie. */
+  sizeB?: number
+  bridge: number
+  ed?: number
+  temple?: number
+  price: number
+  /** Le tarif est-il exprime en centimes ? */
+  priceInCents: boolean
+  imageUrl?: number
+}
+
+/** Safilo et les catalogues bâtis sur le même gabarit. */
+const SAFILO: FrameDialect = {
+  record: '31',
   reference: 3,
   supplierCode: 4,
   upc: 7,
+  declaredCount: 7,
+  gtin: 8,
+  brand: 10,
+  model: 15,
+  colorLabel: 16,
+  colorCode: 17,
+  sizeA: 18,
+  sizeB: 19,
+  bridge: 20,
+  ed: 21,
+  temple: 22,
+  price: 41,
+  priceInCents: true,
+  imageUrl: 47,
+}
+
+/** Andy Brook : enregistrement 30, tarif en euros, pas de photo. */
+const ANDY_BROOK: FrameDialect = {
+  record: '30',
+  reference: 5,
+  gtin: 2,
+  brand: 9,
+  model: 7,
+  colorLabel: 13,
+  colorCode: 12,
+  sizeA: 19,
+  bridge: 20,
+  temple: 21,
+  price: 26,
+  priceInCents: false,
+}
+
+const DIALECTS = [SAFILO, ANDY_BROOK]
+
+/** Champs de la fiche monture `31`. */
+const LEGACY = {
+  reference: 3,
+  supplierCode: 4,
+  upc: 7,
+  declaredCount: 7,
   gtin: 8,
   brand: 10,
   kind: 13,
@@ -68,6 +142,7 @@ const F = {
   validFrom: 52,
   validTo: 53,
 } as const
+void LEGACY
 
 const num = (v: string | undefined): number | undefined => {
   if (v == null || v === '') return undefined
@@ -80,10 +155,29 @@ const text = (v: string | undefined): string | undefined => {
   return t ? t : undefined
 }
 
-/** Reconnaît un fichier catalogue montures. */
+/** Reconnaît un fichier catalogue montures, quel que soit son dialecte. */
 export function isFrameCatalog(sample: string): boolean {
-  const lines = sample.slice(0, 4000).split(/\r?\n/).slice(0, 30)
-  return lines.some((l) => /^31;/.test(l)) || lines.some((l) => /^00;3;/.test(l))
+  const lines = sample.slice(0, 6000).split(/\r?\n/).slice(0, 40)
+  return lines.some((l) => /^3[01];/.test(l))
+}
+
+/** Choisit le dialecte au vu des enregistrements réellement présents. */
+function detectDialect(lines: string[]): FrameDialect | null {
+  const counts = new Map<string, number>()
+  for (const line of lines.slice(0, 400)) {
+    const record = line.split(';')[0]
+    if (record) counts.set(record, (counts.get(record) ?? 0) + 1)
+  }
+  let best: FrameDialect | null = null
+  let bestCount = 0
+  for (const dialect of DIALECTS) {
+    const count = counts.get(dialect.record) ?? 0
+    if (count > bestCount) {
+      best = dialect
+      bestCount = count
+    }
+  }
+  return best
 }
 
 export function parseFrameCatalog(
@@ -106,6 +200,29 @@ export function parseFrameCatalog(
     declaredCount: 0,
   }
 
+  const dialect = detectDialect(lines.filter(Boolean))
+  if (!dialect) {
+    warnings.push("Aucune fiche monture reconnue dans ce fichier.")
+    return {
+      header,
+      frames,
+      brands: [],
+      warnings,
+      counts: {
+        frames: 0,
+        withSizeA: 0,
+        withBridge: 0,
+        withHeightB: 0,
+        withGtin: 0,
+        withPrice: 0,
+        withImage: 0,
+        skippedLines: lines.filter(Boolean).length,
+      },
+    }
+  }
+
+  const at = (f: string[], index?: number) => (index == null ? undefined : f[index])
+
   for (const line of lines) {
     if (!line) continue
     const f = line.split(';')
@@ -113,58 +230,67 @@ export function parseFrameCatalog(
 
     if (record === '00') {
       header.version = f[2] ?? ''
-      header.generatedAt = f[3] ?? ''
       header.label = text(f[4]) ?? header.label
-      header.currency = /^[A-Z]{3}$/.test(f[5] ?? '') ? f[5] : 'EUR'
-      header.declaredCount = num(f[7]) ?? 0
+      // Chaque monturier ordonne son en-tête à sa façon. Plutôt que de parier
+      // sur une position, on retient la dernière devise reconnaissable et on
+      // laisse le reste vide quand on ne sait pas le lire.
+      const currency = f.filter((v) => /^(EUR|USD|GBP|CHF)$/.test(v ?? '')).pop()
+      if (currency) header.currency = currency
+      const generated = f.find((v) => /^\d{12,14}$/.test(v ?? ''))
+      header.generatedAt = generated ?? ''
       continue
     }
     if (record === '01') {
-      header.supplierCode = f[1] ?? ''
-      header.supplierName = text(f[2]) ?? ''
+      header.supplierCode = text(f[1]) ?? header.supplierCode
+      // Le nom du fournisseur est le premier champ vraiment textuel.
+      const name = f.slice(2, 8).find((v) => /[A-Za-z]{3}/.test(v ?? '') && !/^\d+$/.test(v ?? ''))
+      header.supplierName = text(name) ?? header.supplierName
+      if (dialect.declaredCount != null) header.declaredCount = num(f[dialect.declaredCount]) ?? 0
       continue
     }
     if (record === '02' || record === '99') continue
 
-    if (record !== '31') {
+    if (record !== dialect.record) {
       skippedLines++
       continue
     }
 
-    const reference = text(f[F.reference])
-    const model = text(f[F.model])
+    const reference = text(at(f, dialect.reference))
+    const model = text(at(f, dialect.model))
     if (!reference && !model) {
       skippedLines++
       continue
     }
 
-    const brand = text(f[F.brand]) ?? header.supplierName ?? 'Sans marque'
+    const brand = text(at(f, dialect.brand)) ?? header.supplierName ?? 'Sans marque'
     brands.add(brand)
 
-    const priceCents = num(f[F.priceCents])
-    const sizeA = num(f[F.sizeA])
+    const price = num(at(f, dialect.price))
+    const sizeA = num(at(f, dialect.sizeA))
+    const temple = num(at(f, dialect.temple))
 
     frames.push({
-      id: `frame:${(f[F.supplierCode] || reference || model || '').toLowerCase()}`,
+      id: `frame:${(at(f, dialect.supplierCode) || reference || model || '').toLowerCase()}`,
       brand,
       collection: undefined,
       model: model ?? reference ?? '',
       reference: reference ?? '',
-      color: text(f[F.colorLabel]),
-      colorCode: text(f[F.colorCode]),
+      color: text(at(f, dialect.colorLabel)),
+      colorCode: text(at(f, dialect.colorCode)),
       size: sizeA != null ? String(sizeA) : undefined,
       a: sizeA,
-      b: num(f[F.sizeB]),
-      dbl: num(f[F.bridge]),
-      ed: num(f[F.ed]),
-      templeLength: num(f[F.temple]),
-      gtin: text(f[F.gtin]) ?? text(f[F.upc]),
+      b: num(at(f, dialect.sizeB)),
+      dbl: num(at(f, dialect.bridge)),
+      ed: num(at(f, dialect.ed)),
+      // Une branche tient entre 100 et 160 mm : au-delà, la donnée fournisseur
+      // n'est pas une longueur, on ne la propage pas.
+      templeLength: temple != null && temple >= 100 && temple <= 160 ? temple : undefined,
+      gtin: text(at(f, dialect.gtin)) ?? text(at(f, dialect.upc)),
       material: undefined,
       mount: '',
-      // Le tarif fournisseur est exprimé en centimes.
-      priceHt: priceCents != null ? Math.round(priceCents) / 100 : undefined,
-      imageUrl: text(f[F.imageUrl]),
-      supplierReference: text(f[F.supplierCode]),
+      priceHt: price != null ? (dialect.priceInCents ? Math.round(price) / 100 : price) : undefined,
+      imageUrl: text(at(f, dialect.imageUrl)),
+      supplierReference: text(at(f, dialect.supplierCode)),
       shapeSource: 'aucune',
       source: 'import',
       updatedAt: Date.now(),
@@ -190,7 +316,11 @@ export function parseFrameCatalog(
   if (counts.frames && counts.withPrice < counts.frames) {
     warnings.push(`${counts.frames - counts.withPrice} monture(s) sans tarif fournisseur.`)
   }
-  if (header.declaredCount && header.declaredCount !== counts.frames) {
+  if (
+    header.declaredCount &&
+    counts.frames &&
+    Math.abs(header.declaredCount - counts.frames) > counts.frames * 0.02
+  ) {
     warnings.push(
       `L'en-tête annonce ${header.declaredCount} références, ${counts.frames} ont été lues.`,
     )

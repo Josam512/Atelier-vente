@@ -10,6 +10,7 @@ import { useCommerceStore } from '@/state/commerceStore'
 import { useSaleStore } from '@/state/saleStore'
 import { emptyQuote, lensLine, priceQuote, supplementLine, type Quote } from '@/domain/quote'
 import { strongestMeridian } from '@/domain/prescription'
+import { deducePrestations } from '@/domain/prestations'
 import type { EquipmentRank } from '@/domain/offers'
 
 export function useSaleQuote() {
@@ -48,6 +49,25 @@ export function useSaleQuote() {
         if (!supplement) continue
         const price = supplementPrice(product.id, code)
         quote.lines.push(supplementLine(supplement, equipment.rank as EquipmentRank, price))
+      }
+
+      // Prestations techniques : déduites du dossier, jamais choisies au client.
+      const deduced = deducePrestations({
+        prescription,
+        mount: equipment.frame?.mount ?? 'aucun',
+        hasShape: Boolean(equipment.frame?.shapeId),
+      })
+      for (const prestation of deduced) {
+        const supplement = supplementsByCode.get(`${product.labId}:${prestation.code}`)
+        if (!supplement) continue
+        // Le laboratoire doit l'accepter sur cette référence.
+        if (supplementPrice(product.id, prestation.code) == null) continue
+        const line = supplementLine(
+          supplement,
+          equipment.rank as EquipmentRank,
+          supplementPrice(product.id, prestation.code),
+        )
+        quote.lines.push({ ...line, detail: prestation.reason, automatic: true })
       }
 
       const frame = equipment.frame

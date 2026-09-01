@@ -10,6 +10,7 @@ import { CameraCapture } from '../shared/CameraCapture'
 import { useOcr } from '../shared/useOcr'
 import { parseOma } from '@/domain/oma'
 import { effectiveDiameterFromBoxing } from '@/domain/thickness'
+import { MOUNT_LABELS, type MountType } from '@/domain/prestations'
 import { useCommerceStore } from '@/state/commerceStore'
 import { useSaleStore } from '@/state/saleStore'
 import { GENERIC_SHAPES, ShapePreview } from './ShapePreview'
@@ -308,6 +309,30 @@ export function StageMonture() {
                   </div>
                 ))}
               </div>
+              <div>
+                <label className="field-label">Montage</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.keys(MOUNT_LABELS) as MountType[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setFrame({ mount: m })}
+                      className={cx(
+                        'rounded-full border px-3 py-1.5 text-xs transition-colors',
+                        (frame?.mount ?? 'aucun') === m
+                          ? 'border-brass-500/70 bg-brass-500/12 text-brass-400'
+                          : 'border-white/10 text-ink-300 hover:border-white/25 hover:text-ivory',
+                      )}
+                    >
+                      {MOUNT_LABELS[m]}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-400">
+                  Détermine la prestation de détourage, ajoutée automatiquement au devis.
+                </p>
+              </div>
+
               <div>
                 <label className="field-label">Prix de vente de la monture (HT)</label>
                 <NumberField

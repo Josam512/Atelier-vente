@@ -9,3 +9,7 @@ tsconfig.tsbuildinfo
 
 # Moteur OCR : copié depuis node_modules par scripts/setup-ocr.mjs
 public/ocr
+
+# Moteur OCR embarqué : généré par scripts/build-ocr-assets.mjs
+src/demo/ocr-assets.generated.ts
+dist-preview-ocr

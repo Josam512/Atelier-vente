@@ -15,10 +15,12 @@
     "build:preview": "vite build --config vite.config.preview.ts",
     "build:artifact": "npm run build:preview && node scripts/build-artifact.mjs",
     "postinstall": "node scripts/setup-ocr.mjs",
-    "setup:ocr": "node scripts/setup-ocr.mjs"
+    "setup:ocr": "node scripts/setup-ocr.mjs",
+    "build:preview:ocr": "node scripts/build-ocr-assets.mjs && EMBED_OCR=1 vite build --config vite.config.preview.ts"
   },
   "dependencies": {
     "dexie": "^4.0.11",
+    "pako": "^2.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tesseract.js": "^5.1.1",
@@ -27,6 +29,7 @@
   "devDependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
     "@types/node": "^22.20.1",
+    "@types/pako": "^2.0.4",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

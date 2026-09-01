@@ -29,17 +29,38 @@ export interface StoreProfile {
  */
 export type ComponentPrices = Record<string, number>
 
-/** Blocs du choix de verre, dans l'ordre où le vendeur veut les présenter. */
-export type LensStepId = 'famille' | 'niveau' | 'gamme' | 'indice'
+/**
+ * Etapes du choix de verre, une question par ecran.
+ *
+ * Le traitement antireflet et la photochromie viennent en dernier : ce sont
+ * les deux seules options que le client arbitre vraiment, une fois le verre
+ * et son amincissement arretes.
+ */
+export type LensStepId = 'famille' | 'gamme' | 'indice' | 'traitement' | 'option'
 
 export const LENS_STEP_LABELS: Record<LensStepId, string> = {
   famille: 'Type de vision',
-  niveau: 'Niveau de confort',
   gamme: 'Gamme du laboratoire',
   indice: 'Amincissement',
+  traitement: 'Traitement antireflet',
+  option: 'Photochromie et teinte',
 }
 
-export const DEFAULT_LENS_STEP_ORDER: LensStepId[] = ['famille', 'niveau', 'gamme', 'indice']
+export const LENS_STEP_QUESTIONS: Record<LensStepId, string> = {
+  famille: 'Quel type de vision ?',
+  gamme: 'Quelle gamme ?',
+  indice: 'Quelle finesse de verre ?',
+  traitement: 'Quel traitement ?',
+  option: 'Verre clair, photochromique ou teinté ?',
+}
+
+export const DEFAULT_LENS_STEP_ORDER: LensStepId[] = [
+  'famille',
+  'gamme',
+  'indice',
+  'traitement',
+  'option',
+]
 
 /** Étapes du dossier, hors accueil et récapitulatif qui restent aux extrémités. */
 export type MovableStageId = 'correction' | 'mesures' | 'monture' | 'verres' | 'options' | 'deuxieme_paire'

@@ -77,6 +77,26 @@ describe('references verre', () => {
     if (generic) expect(generic.commercialName).toBe(generic.rawName)
   })
 
+  it('ne confond pas une déclinaison avec une gamme', () => {
+    // Une gamme est une ligne de produit, pas une variante de traitement.
+    // « Attitude III Fashion18 Poly Transitions Gen8 Brun HC » appartient à la
+    // gamme « Attitude III Fashion18 » : matière, photochromie, teinte et
+    // traitement n'en font pas partie.
+    const familles = new Map<string, number>()
+    for (const p of result.products) {
+      const f = p.family ?? '—'
+      familles.set(f, (familles.get(f) ?? 0) + 1)
+    }
+    // Sur cet extrait, une extraction correcte donne quelques dizaines de
+    // gammes, pas une par référence.
+    expect(familles.size).toBeLessThan(result.products.length / 3)
+
+    for (const famille of familles.keys()) {
+      expect(famille).not.toMatch(/\d\.\d/)
+      expect(famille).not.toMatch(/\b(HC|HMC|Gla\+|Glacier|Pola|Transitions|PhotoV|AFog)\b/i)
+    }
+  })
+
   it('distingue deux references par ailleurs identiques', () => {
     const progressifs = result.products.filter((p) => p.design === 'progressif' && p.index === 1.5)
     const names = new Set(progressifs.map((p) => p.displayName))

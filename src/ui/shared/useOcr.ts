@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
+import { hasEmbeddedOcr, installEmbeddedOcrAssets } from './ocrAssets'
 
 export type OcrStatus = 'inactif' | 'chargement' | 'analyse' | 'pret' | 'indisponible'
 
@@ -39,11 +40,24 @@ export function useOcr() {
     setState({ status: 'chargement', progress: 0, error: null })
 
     const { createWorker } = await import('tesseract.js')
-    const base = assetBase()
+    // Page autonome : le moteur voyage avec elle. Application servie : il est
+    // chargé depuis son propre serveur.
+    const paths = hasEmbeddedOcr()
+      ? installEmbeddedOcrAssets()
+      : (() => {
+          const base = assetBase()
+          return { workerPath: `${base}/worker.min.js`, corePath: base, langPath: base }
+        })()
+
     const worker = (await createWorker('eng', 1, {
-      workerPath: `${base}/worker.min.js`,
-      corePath: base,
-      langPath: base,
+      workerPath: paths.workerPath,
+      corePath: paths.corePath,
+      langPath: paths.langPath,
+      // Par défaut Tesseract enveloppe le worker dans un second blob qui
+      // charge le premier. Une page ouverte sans serveur a une origine opaque,
+      // où un blob n'a pas le droit d'en charger un autre : on lui demande
+      // donc de créer le worker directement.
+      workerBlobURL: !hasEmbeddedOcr(),
       // Les données sont livrées compressées avec l'application.
       gzip: true,
       logger: (m: { status: string; progress: number }) => {

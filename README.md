@@ -35,9 +35,15 @@ Un fichier HTML unique, ouvrable d'un double-clic, sans serveur ni
 installation — pratique pour montrer l'outil à quelqu'un :
 
 ```bash
-npm run build:preview     # produit dist-preview/index.preview.html
-npm run build:artifact    # même chose, en fragment publiable
+npm run build:preview      # produit dist-preview/index.preview.html
+npm run build:artifact     # même chose, en fragment publiable
+npm run build:preview:ocr  # variante avec le moteur de reconnaissance embarqué
 ```
+
+La variante `:ocr` embarque le moteur de lecture de texte dans la page : la
+photo d'ordonnance et la photo de branche fonctionnent alors depuis un simple
+`file://`, sans serveur ni réseau. Elle pèse 8,6 Mo là où la preview simple en
+fait 1,3 : à réserver aux essais de reconnaissance.
 
 La preview embarque un catalogue de démonstration : 4 418 références réelles
 couvrant toutes les gammes, tous les designs et tous les indices, gzippées et
@@ -90,11 +96,15 @@ L'OCR encaisse les confusions habituelles : `O` pour zéro, `l` pour un,
 `0G` pour `OG`, et le carré gravé entre les cotes rendu par un zéro
 (« 52▫18 » lu « 52018 »).
 
-**Une limite à connaître :** le moteur se charge depuis le serveur de
-l'application. Un fichier HTML ouvert seul, sans serveur, ne peut donc pas
-l'utiliser — l'écran le dit et la saisie manuelle prend le relais. Pour
-essayer depuis un téléphone : `npm run dev -- --host`, puis l'adresse du poste
-dans le navigateur du téléphone.
+Les codes coloris ne sont jamais pris pour des références modèle : `C08`,
+`807`, `KB7` comme `C39B` sont reconnus comme coloris, ce qui fait remonter la
+bonne déclinaison au lieu de toutes celles qui partagent le modèle.
+
+Le moteur se charge normalement depuis le serveur de l'application. Pour
+l'essayer sur un fichier HTML ouvert seul, utilisez la variante
+`npm run build:preview:ocr`, qui l'embarque dans la page. Depuis un téléphone
+relié au poste : `npm run dev -- --host`, puis l'adresse du poste dans le
+navigateur du téléphone.
 
 ## Le parcours de vente
 
@@ -104,10 +114,18 @@ dans le navigateur du téléphone.
 3. **Ses mesures** — écarts, hauteurs, galbe. Facultatif.
 4. **Sa monture** — recherche catalogue, saisie manuelle, import OMA/VCA.
    Facultatif.
-5. **Ses verres** — famille → niveau de confort → gamme → indice → référence.
+5. **Ses verres** — une question par écran : type de vision, gamme, finesse,
+   traitement, puis verre clair / photochromique / teinté. Les gammes portent
+   le nom du catalogue du laboratoire ; les déclinaisons deviennent les
+   réponses aux questions suivantes.
 6. **Confort & protection** — uniquement les traitements que le laboratoire
-   autorise réellement sur le verre retenu.
-7. **Deuxième paire** — les offres paramétrées, évaluées en direct.
+   autorise réellement sur le verre retenu. Les prestations techniques
+   (cylindre fort, prisme, diamètre réduit, détourage) se déduisent seules de
+   la correction et de la monture : elles ne sont jamais présentées au client.
+7. **Deuxième paire** — parcours court guidé par l'usage : même équipement de
+   secours, paire solaire, paire bureau. Le type de vision de la première
+   paire est repris, son amincissement suggéré, et les offres paramétrées sont
+   évaluées en direct.
 8. **Récapitulatif** — vue vendeur avec marges, ou vue client sans rien d'interne.
 
 Seules les étapes 1, 5 et 8 sont nécessaires. Les autres se sautent.
@@ -123,11 +141,11 @@ vente**, deux listes se réordonnent :
 
 - les **étapes du dossier** — la vue, les mesures, la monture, les verres, le
   confort, la deuxième paire. L'accueil ouvre, le récapitulatif ferme ;
-- les **blocs du choix de verre** — type de vision, niveau de confort, gamme,
-  amincissement. Commencer par l'amincissement puis choisir la gamme fonctionne
-  exactement comme l'inverse : chaque bloc calcule ses options à partir de tous
-  les autres choix déjà faits, donc ce qui reste affiché est toujours réellement
-  disponible.
+- les **questions du choix de verre** — type de vision, gamme, amincissement,
+  traitement, option solaire. Commencer par l'amincissement puis choisir la
+  gamme fonctionne exactement comme l'inverse : chaque question calcule ses
+  réponses à partir de tous les autres choix déjà faits, donc ce qui reste
+  affiché est toujours réellement disponible.
 
 ## Ce que le moteur EDI lit vraiment
 

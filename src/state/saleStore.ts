@@ -20,6 +20,7 @@ import type { ClientProfile } from '@/domain/recommendation'
 import type { EquipmentRank } from '@/domain/offers'
 import type { QuoteLine } from '@/domain/quote'
 import type { GenericShapeId } from '@/domain/oma'
+import type { MountType } from '@/domain/prestations'
 
 export type SaleStage =
   | 'accueil'
@@ -70,6 +71,10 @@ export const STAGES = stagesFor([
 ])
 
 export interface Measurements {
+  /**
+   * Ecart total. Non saisi : deduit des deux demi-ecarts, qui sont les seules
+   * valeurs utilisees au centrage. Conserve pour les dossiers deja enregistres.
+   */
   pdTotal: number | null
   pdRight: number | null
   pdLeft: number | null
@@ -78,6 +83,12 @@ export interface Measurements {
   vertex: number | null
   pantoscopic: number | null
   wrap: number | null
+}
+
+/** Ecart pupillaire total, deduit des demi-ecarts. */
+export function totalPd(m: Measurements): number | null {
+  if (m.pdRight != null && m.pdLeft != null) return Math.round((m.pdRight + m.pdLeft) * 10) / 10
+  return m.pdTotal
 }
 
 export const emptyMeasurements = (): Measurements => ({
@@ -104,9 +115,12 @@ export interface FrameSelection {
   priceHt: number | null
   shapeId?: string
   genericShape?: GenericShapeId
+  /** Type de montage : il determine la prestation de detourage. */
+  mount: MountType
 }
 
 export const emptyFrame = (): FrameSelection => ({
+  mount: 'aucun',
   brand: '',
   model: '',
   reference: '',
