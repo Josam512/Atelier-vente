@@ -139,6 +139,15 @@ export function steps(min: number, max: number, step: number): number[] {
 export const SPHERE_VALUES = steps(-25, 25, 0.25)
 export const CYLINDER_NEG_VALUES = steps(-10, 0, 0.25).reverse()
 export const CYLINDER_POS_VALUES = steps(0, 10, 0.25)
+/**
+ * Mode « tel que prescrit » : aucune conversion, donc les deux signes.
+ *
+ * N'offrir que des cylindres positifs dans ce mode rendait impossible la
+ * saisie d'une ordonnance en cylindre negatif — la forme la plus courante en
+ * France — et vidait silencieusement le champ quand la lecture d'ordonnance y
+ * reportait une valeur negative.
+ */
+export const CYLINDER_ANY_VALUES = steps(-10, 10, 0.25)
 export const AXIS_VALUES = steps(1, 180, 1)
 export const ADDITION_VALUES = steps(0.75, 4, 0.25)
 export const PRISM_VALUES = steps(0.25, 10, 0.25)

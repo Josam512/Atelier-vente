@@ -67,8 +67,20 @@ export function normalizeOcrText(input: string): string {
  */
 // « OD » et « OG » se lisent très souvent « 0D » et « 0G » : la même confusion
 // O/zéro que sur les chiffres, appliquée ici aux marqueurs d'œil.
-const EYE_RIGHT_STRONG = /(?:^|[^a-z0-9])(?:[o0]\s?\.?\s?d\.?|[œoe]il\s+droit|right\s+eye)(?![a-z])/i
-const EYE_LEFT_STRONG = /(?:^|[^a-z0-9])(?:[o0]\s?\.?\s?g\.?|[œoe]il\s+gauche|left\s+eye)(?![a-z])/i
+//
+// « Œil » s'imprime aussi bien avec la ligature qu'en deux lettres : la
+// plupart des ordonnances de laboratoire écrivent « Oeil droit », et une
+// classe de caractères [œoe] ne couvre qu'un caractère — elle laissait donc
+// passer « Oeil » et lisait une ordonnance entière sans y trouver un seul œil.
+const OEIL = '(?:œ|oe|o|e)il'
+const EYE_RIGHT_STRONG = new RegExp(
+  `(?:^|[^a-z0-9])(?:[o0]\\s?\\.?\\s?d\\.?|${OEIL}\\s*\\.?\\s+(?:droit|dr|d)\\b|right\\s+eye)(?![a-z])`,
+  'i',
+)
+const EYE_LEFT_STRONG = new RegExp(
+  `(?:^|[^a-z0-9])(?:[o0]\\s?\\.?\\s?g\\.?|${OEIL}\\s*\\.?\\s+(?:gauche|ga|g)\\b|left\\s+eye)(?![a-z])`,
+  'i',
+)
 const EYE_RIGHT_WEAK = /^\s*(?:[-•*]\s*)?(?:r|re|d|dr(?:oit)?)\b/i
 const EYE_LEFT_WEAK = /^\s*(?:[-•*]\s*)?(?:l|le|g|ga(?:uche)?)\b/i
 
@@ -111,6 +123,25 @@ function powersIn(line: string): number[] {
   const found = repaired.match(/[+-]\d{1,2}(?:[.,]\d{1,2})?|\d{1,2}[.,]\d{1,2}/g)
   if (!found) return []
   return found.map((v) => Number(v.replace(',', '.'))).filter((n) => Number.isFinite(n))
+}
+
+/**
+ * Position juste après le cylindre dans la ligne.
+ *
+ * Sert à ne chercher l'axe que là où il peut se trouver : à droite du
+ * cylindre, jamais avant.
+ */
+function cylinderEndIndex(line: string, cylinder: number): number {
+  const digits = Math.abs(cylinder).toFixed(2)
+  const loose = digits.replace(/0$/, '')
+  for (const needle of [digits, loose, String(Math.abs(cylinder))]) {
+    const at = line.indexOf(needle)
+    if (at >= 0) {
+      const close = line.indexOf(')', at)
+      return close >= 0 && close < at + needle.length + 3 ? close + 1 : at + needle.length
+    }
+  }
+  return -1
 }
 
 /**
@@ -179,6 +210,27 @@ export function parseEyeLine(line: string): { values: EyeRx; confidence: ReadCon
   if (values.cylinder == null && remaining.length > 1) {
     values.cylinder = round2(remaining[1])
     matched++
+  }
+
+  // Axe sans symbole degré ni étiquette : « OD +3.00 -0.75 170 », courant en
+  // colonnes et sur les ordonnances en anglais. On ne l'admet qu'après un
+  // cylindre — un axe sans cylindre n'a pas de sens — et seulement sur un
+  // entier nu placé après lui, pour ne pas confisquer une addition ou une
+  // quantité.
+  if (values.axis == null && values.cylinder != null) {
+    const afterCylinder = cylinderEndIndex(repaired, values.cylinder)
+    if (afterCylinder >= 0) {
+      const tail = repaired.slice(afterCylinder)
+      // Ni signé, ni décimal : un axe s'écrit en entier nu.
+      const bare = tail.match(/(?:^|[^\d.,+-])(\d{1,3})(?![\d.,])/)
+      if (bare) {
+        const axis = Number(bare[1])
+        if (isAxis(axis)) {
+          values.axis = normalizeAxis(axis)
+          matched++
+        }
+      }
+    }
   }
 
   // Une ligne sans sphère lisible n'est pas une ligne de correction.

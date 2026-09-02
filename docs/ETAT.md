@@ -91,7 +91,9 @@
 **Caméra et reconnaissance**
 - Reconnaissance de texte locale, moteur auto-hébergé chargé à la demande.
 - Ordonnance : photo ou import, extraction OD/OG sphère, cylindre, axe,
-  addition, niveau de confiance et ligne source. Les valeurs sont reportées
+  addition, niveau de confiance et ligne source. Formes reconnues : « OD/OG »,
+  « Oeil droit » sans ligature comme « Œil droit », « OEIL DROIT », « Oeil D »,
+  « Right eye », en phrase comme en colonnes, avec ou sans symbole degré. Les valeurs sont reportées
   aussitôt dans les champs — transposées si le magasin travaille en cylindre
   positif — et le report s'annule d'un clic.
 - Branche de monture : extraction marque, référence, coloris et cotes gravées,
@@ -144,7 +146,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 227 tests automatisés.
+- 244 tests automatisés.
 
 ## Volontairement hors périmètre
 

@@ -12,6 +12,7 @@ import {
   AXIS_VALUES,
   CYLINDER_NEG_VALUES,
   CYLINDER_POS_VALUES,
+  CYLINDER_ANY_VALUES,
   PRISM_VALUES,
   SPHERE_VALUES,
   displayPrescription,
@@ -48,7 +49,12 @@ function EyeRow({ eye }: { eye: 'od' | 'og' }) {
   const value = useSaleStore((s) => s.prescription[eye])
   const setEye = useSaleStore((s) => s.setEye)
   const mode = useSettingsStore((s) => s.preferences.cylinderMode)
-  const cylinderValues = mode === 'negatif' ? CYLINDER_NEG_VALUES : CYLINDER_POS_VALUES
+  const cylinderValues =
+    mode === 'negatif'
+      ? CYLINDER_NEG_VALUES
+      : mode === 'positif'
+        ? CYLINDER_POS_VALUES
+        : CYLINDER_ANY_VALUES
 
   return (
     <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-6 sm:gap-3">
