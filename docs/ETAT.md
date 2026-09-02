@@ -52,8 +52,10 @@
   n'a simplement pas été saisie.
 - Traitements pris dans le catalogue du laboratoire, sous leur nom de
   catalogue et rien d'autre : ceux intégrés à une référence comme ceux
-  facturés en supplément — vingt-trois sur une gamme Shamir là où la version
-  précédente n'en montrait que six. Le tarif affiché est celui de cette gamme,
+  facturés en supplément — vingt-neuf sur la gamme Alite Rx là où la version
+  précédente n'en montrait que six. Un traitement que la gamme propose mais
+  que l'indice retenu exclut reste affiché, grisé, avec sa raison : rien ne
+  disparaît en silence. Le tarif affiché est celui de cette gamme,
   car un même traitement n'y est pas facturé au même prix : « Miroir Flash
   Blue » vaut 16,50 € HT sur Attitude III Fashion18 et 17,60 € sur Att3
   Fashion18. Les formulations maison (« antireflet standard ») restent en
@@ -123,8 +125,12 @@
 - Recherche par modèle, référence ou code-barres, qui remplit les cotes.
 
 **Preview**
-- Build en fichier HTML unique, ouvrable sans serveur, avec 4 418 références
-  de démonstration embarquées (gzip + base64).
+- Build en fichier HTML unique, ouvrable sans serveur, avec 4 975 références
+  de démonstration embarquées (gzip + base64). L'extrait est choisi par
+  recouvrement : chaque combinaison gamme × design × indice garde de quoi
+  couvrir tous ses traitements et tous ses suppléments, si bien que la
+  démonstration propose exactement les mêmes traitements que le catalogue
+  entier.
 - Seconde variante avec le moteur de reconnaissance embarqué : la lecture
   d'ordonnance et de branche fonctionne alors depuis un simple `file://`,
   sans serveur ni réseau.
@@ -138,7 +144,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 223 tests automatisés.
+- 227 tests automatisés.
 
 ## Volontairement hors périmètre
 

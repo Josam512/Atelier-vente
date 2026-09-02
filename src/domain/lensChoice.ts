@@ -200,17 +200,33 @@ export interface TreatmentOption {
   priceMaxHt: number | null
   /** Références concernées, pour la suite du parcours. */
   products: LensProduct[]
+  /**
+   * Le traitement est-il atteignable avec les réponses déjà données ?
+   * Un traitement que la gamme propose mais que l'indice retenu exclut reste
+   * affiché, grisé, avec sa raison : sans cela il disparaît sans un mot et
+   * l'écran a l'air d'avoir oublié la moitié du catalogue.
+   */
+  available: boolean
 }
 
+/**
+ * @param products  références encore atteignables, réponses en cours comprises
+ * @param supplements table des suppléments du laboratoire
+ * @param offered   références de la gamme, avant filtrage par indice ou option.
+ *                  Sert à montrer ce que la gamme propose, même hors de portée.
+ */
 export function treatmentOptions(
   products: LensProduct[],
   supplements: Supplement[],
+  offered: LensProduct[] = products,
 ): TreatmentOption[] {
   const treatments = supplements.filter((s) => s.kind === 'traitement' && s.active)
   const out = new Map<string, TreatmentOption>()
+  const reachable = new Set(products.map((p) => p.id))
+  const isReachable = (bucket: LensProduct[]) => bucket.some((p) => reachable.has(p.id))
 
   // 1. Ceux que la référence porte déjà.
-  for (const option of coatingOptions(products, supplements)) {
+  for (const option of coatingOptions(offered, supplements)) {
     if (option.value === 'aucun') continue
     out.set(option.value, {
       code: option.value,
@@ -220,16 +236,20 @@ export function treatmentOptions(
       priceHt: null,
       priceMaxHt: null,
       products: option.products,
+      available: isReachable(option.products),
     })
   }
 
   // 2. Ceux que le laboratoire facture en supplément sur ces mêmes verres.
   for (const supplement of treatments) {
-    const concerned = products.filter((p) => p.supplementPrices[supplement.code] != null)
+    const concerned = offered.filter((p) => p.supplementPrices[supplement.code] != null)
     if (concerned.length === 0) continue
     // Un traitement déjà intégré n'est pas reproposé en supplément.
     if (out.has(supplement.code)) continue
-    const prices = [...new Set(concerned.map((p) => p.supplementPrices[supplement.code]))]
+    // Le tarif annoncé est celui des références encore atteignables : c'est
+    // celui que le client paiera.
+    const priced = concerned.filter((p) => reachable.has(p.id))
+    const prices = [...new Set((priced.length ? priced : concerned).map((p) => p.supplementPrices[supplement.code]))]
     out.set(supplement.code, {
       code: supplement.code,
       label: supplement.label,
@@ -238,10 +258,13 @@ export function treatmentOptions(
       priceHt: Math.min(...prices),
       priceMaxHt: Math.max(...prices),
       products: concerned,
+      available: priced.length > 0,
     })
   }
 
   return [...out.values()].sort((a, b) => {
+    // Ce qui est réellement commandable passe devant.
+    if (a.available !== b.available) return a.available ? -1 : 1
     // Sans surcoût connu d'abord, puis du moins cher au plus cher.
     const pa = a.priceHt ?? 0
     const pb = b.priceHt ?? 0

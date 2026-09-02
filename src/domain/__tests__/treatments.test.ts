@@ -66,3 +66,40 @@ describe('traitements proposés', () => {
     expect(new Set(codes).size).toBe(codes.length)
   })
 })
+
+describe('couverture du catalogue', () => {
+  it('rend chaque traitement présent dans les données atteignable par une gamme', () => {
+    // L'invariant qui compte : le parcours ne perd aucun traitement que le
+    // fichier associe réellement à un verre. Un supplément déclaré mais
+    // associé à aucune référence de cet extrait n'a rien à être proposé.
+    const associated = new Set<string>()
+    for (const p of cat.products) for (const c of Object.keys(p.supplementPrices)) associated.add(c)
+    const declares = cat.supplements.filter(
+      (s) => s.kind === 'traitement' && s.active && associated.has(s.code),
+    )
+    const gammes = [...new Set(cat.products.map((p) => p.family))].filter(Boolean) as string[]
+    const reachable = new Set<string>()
+    for (const g of gammes) {
+      const pool = poolFor(cat.products, { ...emptySelection(), gamme: g })
+      for (const o of treatmentOptions(pool, cat.supplements)) reachable.add(o.code)
+    }
+    const forgotten = declares.filter((s) => !reachable.has(s.code)).map((s) => `${s.code}=${s.label}`)
+    expect(forgotten).toEqual([])
+  })
+
+  it('garde visible un traitement que l’indice retenu exclut, au lieu de le cacher', () => {
+    const wide = poolFor(cat.products, { ...emptySelection(), gamme: 'Attitude III Fashion18' })
+    const narrow = poolFor(
+      cat.products,
+      { ...emptySelection(), gamme: 'Attitude III Fashion18', indice: 1.5 },
+      'traitement',
+    )
+    const sansContexte = treatmentOptions(narrow, cat.supplements)
+    const avecContexte = treatmentOptions(narrow, cat.supplements, wide)
+    // La gamme en propose davantage que l'indice retenu n'en accepte : ceux-là
+    // doivent rester à l'écran, marqués indisponibles.
+    expect(avecContexte.length).toBeGreaterThanOrEqual(sansContexte.length)
+    expect(avecContexte.every((o) => o.available)).toBe(false)
+    expect(avecContexte.filter((o) => o.available).length).toBeGreaterThan(0)
+  })
+})

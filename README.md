@@ -45,10 +45,19 @@ photo d'ordonnance et la photo de branche fonctionnent alors depuis un simple
 `file://`, sans serveur ni réseau. Elle pèse 8,6 Mo là où la preview simple en
 fait 1,3 : à réserver aux essais de reconnaissance.
 
-La preview embarque un catalogue de démonstration : 4 418 références réelles
+La preview embarque un catalogue de démonstration : 4 975 références réelles
 couvrant toutes les gammes, tous les designs et tous les indices, gzippées et
-encodées dans la page — onze mégaoctets de catalogue tiennent ainsi dans sept
-cents kilooctets. Régénérer cet extrait :
+encodées dans la page — trente mégaoctets de catalogue tiennent ainsi dans six
+cent cinquante kilooctets.
+
+L'extrait n'est pas pris au fil des références : pour chaque combinaison
+gamme × design × indice, un recouvrement glouton retient de quoi couvrir tous
+les traitements intégrés et tous les suppléments associés. Prendre « les quatre
+premières » remplissait le catalogue sans le représenter — un Blue Shield ou un
+Glacier Sun manquait à la démonstration alors qu'il existe bel et bien au
+catalogue. Vérifié : les 3 770 combinaisons du fichier Shamir sont couvertes
+sans perte, et la démonstration propose exactement les mêmes traitements que le
+fichier entier. Régénérer cet extrait :
 
 ```bash
 node scripts/build-demo-catalog.mjs chemin/vers/ALF_STD_FR.CV.txt
@@ -139,9 +148,15 @@ que de prétendre qu'un progressif est « recommandé » à un enfant de cinq an
 
 Un verrier vend le même traitement de deux façons, et les deux comptent :
 intégré à une référence complète (« Attitude III 1.6 **HMC** »), ou facturé en
-supplément sur un verre nu. L'étape traitement liste les deux — vingt-trois
-choix sur une gamme Shamir, là où ne montrer que les références intégrées en
+supplément sur un verre nu. L'étape traitement liste les deux — vingt-neuf
+choix sur la gamme Alite Rx, là où ne montrer que les références intégrées en
 laissait six.
+
+Et rien ne disparaît en silence. Un traitement que la gamme propose mais que
+l'indice retenu n'accepte pas reste affiché, grisé, avec sa raison :
+« proposé sur cette gamme, mais pas avec l'indice 1.5 retenu ». Sans cela,
+répondre à une question antérieure suffisait à effacer la moitié de la liste
+sans que personne ne sache pourquoi.
 
 Chaque traitement porte **le nom du catalogue** : `HMC`, `Glacier+ UV`,
 `Miroir Power Gold`, `AntiFog Sun`. La traduction du sigle — « antireflet

@@ -3,10 +3,15 @@
  *
  *   node scripts/build-demo-catalog.mjs <chemin/vers/ALF_STD_FR.CV.txt>
  *
- * Retient quatre références par combinaison gamme × design × indice, ce qui
- * couvre tout le catalogue commercial sans en embarquer l'intégralité, puis
- * gzippe et encode en base64 : onze mégaoctets de catalogue réel tiennent
- * dans sept cents kilooctets de page.
+ * Retient, pour chaque combinaison gamme × design × indice, de quoi couvrir
+ * tout ce que le verrier propose dessus : chaque traitement intégré, et chaque
+ * supplément associé. Prendre « les quatre premières références » suffisait à
+ * remplir le catalogue mais pas à le représenter — un Blue Shield ou un
+ * Glacier Sun disparaissait de la démonstration parce qu'il ne tombait pas
+ * dans les quatre références retenues, et le parcours semblait l'oublier.
+ *
+ * Le résultat est ensuite gzippé et encodé en base64 : onze mégaoctets de
+ * catalogue réel tiennent dans quelques centaines de kilooctets de page.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -19,7 +24,8 @@ if (!source) {
   process.exit(1)
 }
 
-const PER_BUCKET = 4
+/** Plancher de références par combinaison, même quand une seule suffirait. */
+const MIN_PER_BUCKET = 4
 const text = new TextDecoder('iso-8859-1').decode(readFileSync(source))
 const lines = text.split(/\r?\n/).filter(Boolean)
 
@@ -31,19 +37,89 @@ const familyOf = (fields) => {
   return name.split(/\s+\d\.\d+/)[0].trim()
 }
 
+/** Suppléments associés à chaque référence, lus dans les enregistrements 19. */
+const associationsOf = new Map()
+for (const line of lines) {
+  const f = line.split(';')
+  if (f[0] !== '19' || f[1] !== '02') continue
+  const set = associationsOf.get(f[3]) ?? new Set()
+  set.add(f[2])
+  associationsOf.set(f[3], set)
+}
+
+/**
+ * Libellés des traitements, lus dans la table des suppléments du fichier.
+ * Ils servent à reconnaître le traitement déjà intégré au nom d'une référence
+ * — « Alite Rx 1.5 Glacier+ UV » — sans recopier ici une table de sigles qui
+ * dériverait du catalogue.
+ */
+const treatmentLabels = []
+for (const line of lines) {
+  const f = line.split(';')
+  if (f[0] !== '15' || f[1] !== '03') continue
+  const code = f[2]
+  const label = (f[8] ?? '').trim()
+  // Famille EDI 05 : traitement. Les teintes et prestations ne renomment pas
+  // une référence de la même façon.
+  if (!code || !label || f[11] !== '05') continue
+  treatmentLabels.push({ code, needle: label.toLowerCase() })
+}
+
+/** Ce que la référence apporte : ses suppléments, et son traitement intégré. */
+const coverageOf = (code, name) => {
+  const set = new Set(associationsOf.get(code) ?? [])
+  const haystack = name.toLowerCase()
+  for (const t of treatmentLabels) {
+    if (haystack.includes(t.needle)) set.add(`integre:${t.code}`)
+  }
+  return set
+}
+
 const buckets = new Map()
 for (const line of lines) {
   const f = line.split(';')
   if (f[0] !== '10' || f[1] !== '01') continue
   const key = `${familyOf(f)}|${f[11]}|${f[18]}`
   const bucket = buckets.get(key) ?? []
-  bucket.push(f[2])
+  // Le nom porte le traitement intégré : deux références au même nom nu mais
+  // au traitement différent doivent rester distinguables.
+  bucket.push({ code: f[2], name: `${f[9] ?? ''} ${f[46] ?? ''}` })
   buckets.set(key, bucket)
 }
 
+/**
+ * Couverture par recouvrement glouton : on garde d'abord la référence qui
+ * apporte le plus de suppléments encore absents, et on recommence jusqu'à ce
+ * que la combinaison n'ait plus rien de neuf à offrir.
+ */
 const keep = new Set()
-for (const codes of buckets.values()) {
-  for (const code of codes.sort().slice(0, PER_BUCKET)) keep.add(code)
+for (const bucket of buckets.values()) {
+  const sorted = bucket.slice().sort((a, b) => a.code.localeCompare(b.code))
+  const covered = new Set()
+  const chosen = new Set()
+  for (;;) {
+    let best = null
+    let bestGain = 0
+    for (const entry of sorted) {
+      if (chosen.has(entry.code)) continue
+      let gain = 0
+      for (const c of coverageOf(entry.code, entry.name)) if (!covered.has(c)) gain++
+      if (gain > bestGain) {
+        best = entry
+        bestGain = gain
+      }
+    }
+    if (!best) break
+    chosen.add(best.code)
+    for (const c of coverageOf(best.code, best.name)) covered.add(c)
+  }
+  // Un plancher, pour garder de la variété de noms commerciaux même quand une
+  // seule référence suffit à couvrir les suppléments de la combinaison.
+  for (const entry of sorted) {
+    if (chosen.size >= MIN_PER_BUCKET) break
+    chosen.add(entry.code)
+  }
+  for (const code of chosen) keep.add(code)
 }
 
 const header = []

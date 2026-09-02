@@ -71,6 +71,7 @@ function Choice({
   price,
   badge,
   selected,
+  disabled,
   onClick,
 }: {
   title: string
@@ -79,10 +80,17 @@ function Choice({
   price?: string
   badge?: string
   selected: boolean
+  disabled?: boolean
   onClick: () => void
 }) {
   return (
-    <button type="button" data-selected={selected} onClick={onClick} className="choice-card min-h-[136px] p-5">
+    <button
+      type="button"
+      data-selected={selected}
+      disabled={disabled}
+      onClick={onClick}
+      className="choice-card min-h-[136px] p-5 disabled:opacity-40"
+    >
       {badge && (
         <span className="absolute right-3 top-3">
           <Pill tone="brass">{badge}</Pill>
@@ -188,7 +196,22 @@ export function StageVerres() {
    * Intégrés à la référence, ou facturés en supplément par le laboratoire :
    * les deux comptent, et le tarif est celui de cette gamme.
    */
-  const treatments = useMemo(() => treatmentOptions(pool, supplements), [pool, supplements])
+  // Ce que la gamme propose, avant que l'indice ou l'option ne restreigne :
+  // un traitement hors de portée reste visible, grisé, plutôt que de
+  // disparaître sans un mot.
+  const gammePool = useMemo(
+    () =>
+      poolFor(labProducts, {
+        ...emptySelection(),
+        famille: selection.famille,
+        gamme: selection.gamme,
+      }),
+    [labProducts, selection.famille, selection.gamme],
+  )
+  const treatments = useMemo(
+    () => treatmentOptions(pool, supplements, gammePool.length ? gammePool : pool),
+    [pool, supplements, gammePool],
+  )
   const bareLenses = useMemo(() => pool.filter((p) => p.coatingCode == null).length, [pool])
   /** Codes que cette étape pilote : les autres suppléments ne bougent pas. */
   const treatmentCodes = useMemo(
@@ -480,13 +503,20 @@ export function StageVerres() {
                   <Choice
                     key={o.code}
                     title={o.label}
-                    detail={o.gloss}
-                    price={treatmentPrice(o)}
-                    meta={
-                      o.origin === 'integre'
-                        ? `${o.products.length} référence(s)`
-                        : 'Supplément du laboratoire'
+                    detail={
+                      o.available
+                        ? o.gloss
+                        : `Proposé sur cette gamme, mais pas avec l’indice ${selection.indice ?? ''} retenu.`
                     }
+                    price={o.available ? treatmentPrice(o) : undefined}
+                    meta={
+                      !o.available
+                        ? 'Indisponible sur ce verre'
+                        : o.origin === 'integre'
+                          ? `${o.products.length} référence(s)`
+                          : 'Supplément du laboratoire'
+                    }
+                    disabled={!o.available}
                     selected={
                       o.origin === 'integre'
                         ? selection.traitement === o.code
@@ -512,9 +542,10 @@ export function StageVerres() {
                 )}
               </div>
               <p className="mt-4 max-w-2xl text-xs leading-relaxed text-ink-500">
-                Noms et tarifs lus dans le catalogue du laboratoire. Le supplément affiché est celui
-                de cette gamme : un même traitement n’est pas facturé au même prix d’une gamme à
-                l’autre.
+                Tous les traitements que le laboratoire propose sur cette gamme, sous leur nom de
+                catalogue. Ceux que l’indice retenu ne permet pas restent affichés, grisés, plutôt
+                que de disparaître. Le supplément affiché est celui de cette gamme : un même
+                traitement n’est pas facturé au même prix d’une gamme à l’autre.
               </p>
             </>
           )}
