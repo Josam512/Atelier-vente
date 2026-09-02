@@ -47,6 +47,19 @@
 - Choix du verre en questions successives, une par écran : type de vision,
   gamme, finesse, traitement, puis verre clair / photochromique / teinté.
   Le fil des réponses reste affiché et chacune se reprend d'un geste.
+- Type de vision borné par l'ordonnance : sans addition, progressif et
+  dégressif sont refusés, avec une échappatoire explicite quand l'addition
+  n'a simplement pas été saisie.
+- Traitements pris dans le catalogue du laboratoire, sous leur nom de
+  catalogue et rien d'autre : ceux intégrés à une référence comme ceux
+  facturés en supplément — vingt-trois sur une gamme Shamir là où la version
+  précédente n'en montrait que six. Le tarif affiché est celui de cette gamme,
+  car un même traitement n'y est pas facturé au même prix : « Miroir Flash
+  Blue » vaut 16,50 € HT sur Attitude III Fashion18 et 17,60 € sur Att3
+  Fashion18. Les formulations maison (« antireflet standard ») restent en
+  sous-titre, pour traduire le sigle sans jamais le remplacer.
+- Le devis et le récapitulatif portent eux aussi le nom du catalogue, la
+  lecture en clair passant en seconde ligne.
 - Les gammes portent le nom du catalogue du laboratoire, jamais un nom
   inventé : les déclinaisons (matière, traitement, photochromie, teinte)
   deviennent des réponses aux questions suivantes, pas des gammes distinctes.
@@ -76,9 +89,13 @@
 **Caméra et reconnaissance**
 - Reconnaissance de texte locale, moteur auto-hébergé chargé à la demande.
 - Ordonnance : photo ou import, extraction OD/OG sphère, cylindre, axe,
-  addition, niveau de confiance et ligne source, report sur confirmation.
+  addition, niveau de confiance et ligne source. Les valeurs sont reportées
+  aussitôt dans les champs — transposées si le magasin travaille en cylindre
+  positif — et le report s'annule d'un clic.
 - Branche de monture : extraction marque, référence, coloris et cotes gravées,
-  rapprochement avec le catalogue montures, report des côtes.
+  rapprochement avec le catalogue montures, report des côtes. Quand aucune
+  référence ne correspond, la lecture brute est affichée poste par poste,
+  chacun reprenable d'un geste, au lieu d'un simple constat d'échec.
 - Tolérance aux confusions d'OCR : O/zéro, l/un, S/cinq, carré gravé lu zéro.
 - Texte reconnu consultable, pour comprendre un échec.
 
@@ -121,7 +138,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 218 tests automatisés.
+- 223 tests automatisés.
 
 ## Volontairement hors périmètre
 

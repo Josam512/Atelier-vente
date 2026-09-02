@@ -104,7 +104,12 @@ export interface LensProduct {
   mirror: boolean
   /** Code de traitement deduit du libelle, ex "GUV". */
   coatingCode?: string
-  coatingLabel?: string
+  /**
+   * Glose maison expliquant le sigle ("Antireflet premium + protection UV").
+   * Jamais affichee seule : le nom vendu est celui du catalogue, pris dans la
+   * table des supplements du laboratoire.
+   */
+  coatingGloss?: string
 
   /** Hauteur de montage minimale (multifocaux). */
   minFittingHeight?: number

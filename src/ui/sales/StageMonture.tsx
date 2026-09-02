@@ -5,7 +5,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { searchFrames } from '@/domain/frames'
-import { matchFrames, readFrameText, type FrameMatch } from '@/domain/ocr/frame'
+import { matchFrames, readFrameText, type FrameMatch, type FrameReading } from '@/domain/ocr/frame'
 import { CameraCapture } from '../shared/CameraCapture'
 import { useOcr } from '../shared/useOcr'
 import { parseOma } from '@/domain/oma'
@@ -32,6 +32,7 @@ export function StageMonture() {
   const [camera, setCamera] = useState(false)
   const [matches, setMatches] = useState<FrameMatch[] | null>(null)
   const [scanText, setScanText] = useState<string | null>(null)
+  const [reading, setReading] = useState<FrameReading | null>(null)
   const { state: ocr, recognize } = useOcr()
 
   const brands = useMemo(() => [...new Set(frames.map((f) => f.brand))], [frames])
@@ -59,20 +60,22 @@ export function StageMonture() {
   const onTempleImage = async (blob: Blob) => {
     setMatches(null)
     setScanText(null)
+    setReading(null)
     const reader = new FileReader()
     reader.onload = async () => {
       const result = await recognize(String(reader.result))
       if (!result) return
       setScanText(result.text.replace(/\s+/g, ' ').trim())
-      const reading = readFrameText(result.text, brands)
+      const lu = readFrameText(result.text, brands)
+      setReading(lu)
       // Les cotes gravées sont exploitables même si aucune référence ne sort.
-      if (reading.sizeA != null || reading.bridge != null) {
+      if (lu.sizeA != null || lu.bridge != null) {
         setFrame({
-          a: reading.sizeA ?? frame?.a ?? null,
-          dbl: reading.bridge ?? frame?.dbl ?? null,
+          a: lu.sizeA ?? frame?.a ?? null,
+          dbl: lu.bridge ?? frame?.dbl ?? null,
         })
       }
-      setMatches(matchFrames(reading, frames))
+      setMatches(matchFrames(lu, frames))
     }
     reader.readAsDataURL(blob)
   }
@@ -81,6 +84,48 @@ export function StageMonture() {
   const results = useMemo(() => (query.length >= 2 ? searchFrames(frames, query, 8) : []), [frames, query])
   const shape = frame?.shapeId ? shapes.find((s) => s.id === frame.shapeId) : undefined
   const ed = effectiveDiameterFromBoxing({ a: frame?.a ?? undefined, b: frame?.b ?? undefined, ed: frame?.ed ?? undefined })
+
+
+  /**
+   * Ce que la caméra a lu, quand aucune référence du catalogue ne sort.
+   * Rien n'est affirmé : on rend la lecture brute, l'opticien décide.
+   */
+  const readParts = useMemo(() => {
+    if (!reading) return []
+    const parts: Array<{ label: string; value: string; apply?: () => void }> = []
+    if (reading.gtin) {
+      parts.push({ label: 'Code-barres', value: reading.gtin })
+    }
+    if (reading.brand) {
+      parts.push({
+        label: 'Marque',
+        value: reading.brand,
+        apply: () => setFrame({ brand: reading.brand! }),
+      })
+    }
+    if (reading.modelTokens.length) {
+      const model = reading.modelTokens.join(' ')
+      parts.push({ label: 'Modèle', value: model, apply: () => setFrame({ model }) })
+    }
+    if (reading.colorCode) {
+      parts.push({
+        label: 'Coloris',
+        value: reading.colorCode,
+        apply: () => setFrame({ color: reading.colorCode! }),
+      })
+    }
+    const cotes = [reading.sizeA, reading.bridge, reading.temple]
+      .map((v) => (v == null ? '?' : String(v)))
+      .join(' / ')
+    if (reading.sizeA != null || reading.bridge != null || reading.temple != null) {
+      parts.push({
+        label: 'Cotes A / pont / branche',
+        value: cotes,
+        apply: () => setFrame({ a: reading.sizeA ?? null, dbl: reading.bridge ?? null }),
+      })
+    }
+    return parts
+  }, [reading, setFrame])
 
   const importOma = async (file: File) => {
     setOmaError(null)
@@ -156,6 +201,7 @@ export function StageMonture() {
                     onClick={() => {
                       setMatches(null)
                       setScanText(null)
+                      setReading(null)
                     }}
                   >
                     Effacer la lecture
@@ -191,10 +237,39 @@ export function StageMonture() {
                     </details>
                   )}
                   {matches.length === 0 ? (
-                    <p className="mt-2 text-sm text-ink-300">
-                      Aucune référence du catalogue ne correspond. Les cotes lues ont été reportées si
-                      elles étaient exploitables ; complétez le reste à la main.
-                    </p>
+                    <div className="mt-2 space-y-2">
+                      <p className="text-sm text-ink-300">
+                        Aucune référence du catalogue ne correspond. Voici ce qui a été lu sur la
+                        branche — reprenez-le d’un geste, ou complétez à la main.
+                      </p>
+                      {readParts.length > 0 ? (
+                        <div className="space-y-1.5">
+                          {readParts.map((part) => (
+                            <div
+                              key={part.label}
+                              className="flex items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2"
+                            >
+                              <span className="eyebrow shrink-0">{part.label}</span>
+                              <span className="num truncate text-sm text-ivory">{part.value}</span>
+                              {part.apply && (
+                                <button
+                                  type="button"
+                                  className="btn-quiet shrink-0 text-2xs"
+                                  onClick={part.apply}
+                                >
+                                  Reprendre
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-ink-400">
+                          Rien d’exploitable dans l’image. Ouvrez « Voir le texte reconnu » pour
+                          savoir ce que la caméra a vu.
+                        </p>
+                      )}
+                    </div>
                   ) : (
                     <div className="mt-2 space-y-1.5">
                       {matches.map((m) => (

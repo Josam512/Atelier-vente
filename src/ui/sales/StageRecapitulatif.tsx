@@ -76,7 +76,16 @@ export function StageRecapitulatif() {
                   <div>
                     <span className="eyebrow">{equipment?.label ?? `Équipement ${rank}`}</span>
                     {product && (
-                      <h2 className="display-2 mt-1 text-ivory">{product.displayName}</h2>
+                      <>
+                        {/* Le nom du catalogue en tete ; la lecture en clair,
+                            deduite, ne vient qu'en dessous. */}
+                        <h2 className="display-2 mt-1 text-ivory">
+                          {product.commercialName || product.displayName}
+                        </h2>
+                        {product.commercialName && (
+                          <p className="mt-0.5 text-xs text-ink-400">{product.displayName}</p>
+                        )}
+                      </>
                     )}
                   </div>
                   <span className="num text-xl text-brass-400">{formatMoney(subtotal)}</span>

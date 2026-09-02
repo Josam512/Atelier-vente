@@ -22,6 +22,7 @@ import {
   type PrismBase,
 } from '@/domain/prescription'
 import { useSaleStore } from '@/state/saleStore'
+import type { Prescription } from '@/domain/prescription'
 import { useSettingsStore } from '@/state/settingsStore'
 import { readPrescription, mergeReading, type PrescriptionReading } from '@/domain/ocr/prescription'
 import { CameraCapture } from '../shared/CameraCapture'
@@ -121,6 +122,7 @@ export function StageCorrection() {
   const original = useSaleStore((s) => s.originalPrescription)
   const copyEye = useSaleStore((s) => s.copyEye)
   const applyCylinderMode = useSaleStore((s) => s.applyCylinderMode)
+  const [undo, setUndo] = useState<Prescription | null>(null)
   const next = useSaleStore((s) => s.next)
   const image = useSaleStore((s) => s.prescriptionImage)
   const setImage = useSaleStore((s) => s.setPrescriptionImage)
@@ -148,16 +150,33 @@ export function StageCorrection() {
       setImage(dataUrl)
       setReading(null)
       const result = await recognize(dataUrl)
-      if (result) setReading(readPrescription(result.text))
+      if (!result) return
+      const lu = readPrescription(result.text)
+      setReading(lu)
+      // Report immediat : l'opticien photographie pour ne pas ressaisir. Les
+      // valeurs deja saisies a la main sont preservees, et le report s'annule.
+      if (lu.od || lu.og) {
+        setUndo(useSaleStore.getState().prescription)
+        setPrescription(mergeReading(useSaleStore.getState().prescription, lu, { overwrite: false }))
+        applyCylinderMode(mode)
+      }
     }
     reader.readAsDataURL(file)
   }
 
-  /** Rien n'est reporté sans ce clic. */
+  /** Report forcé : la lecture l'emporte sur ce qui est déjà saisi. */
   const applyReading = (overwrite: boolean) => {
     if (!reading) return
+    setUndo(original)
     setPrescription(mergeReading(original, reading, { overwrite }))
     applyCylinderMode(mode)
+  }
+
+  /** Retour à la correction d'avant la lecture. */
+  const undoReading = () => {
+    if (!undo) return
+    setPrescription(undo)
+    setUndo(null)
     setReading(null)
   }
 
@@ -178,8 +197,8 @@ export function StageCorrection() {
           <div className="card-dark p-4 sm:p-5">
             <span className="eyebrow">Ordonnance</span>
             <p className="mt-2 text-sm leading-relaxed text-ink-300">
-              Importez une photo ou un PDF pour l’avoir sous les yeux pendant la saisie. Les valeurs
-              ne sont jamais reportées sans votre validation.
+              Importez une photo ou un PDF. Les valeurs lues sont reportées aussitôt dans les
+              champs — vérifiez-les, corrigez-les, ou annulez le report d’un clic.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button type="button" className="btn-primary" onClick={() => setCamera(true)}>
@@ -232,7 +251,7 @@ export function StageCorrection() {
 
             {reading && (
               <div className="mt-4 rounded-xl border border-brass-500/30 bg-brass-500/[0.06] p-4">
-                <span className="eyebrow">Valeurs reconnues — à confirmer</span>
+                <span className="eyebrow">Valeurs reportées — à confirmer</span>
                 {!reading.od && !reading.og ? (
                   <>
                     <p className="mt-2 text-sm text-ink-200">
@@ -301,14 +320,16 @@ export function StageCorrection() {
                       </pre>
                     </details>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <button type="button" className="btn-primary" onClick={() => applyReading(true)}>
-                        Reporter dans les champs
+                      <button type="button" className="btn-ghost" onClick={() => applyReading(true)}>
+                        Écraser ce que j’ai saisi
                       </button>
-                      <button type="button" className="btn-ghost" onClick={() => applyReading(false)}>
-                        Compléter sans écraser
-                      </button>
+                      {undo && (
+                        <button type="button" className="btn-quiet" onClick={undoReading}>
+                          Annuler le report
+                        </button>
+                      )}
                       <button type="button" className="btn-quiet" onClick={() => setReading(null)}>
-                        Ignorer
+                        Masquer
                       </button>
                     </div>
                   </>

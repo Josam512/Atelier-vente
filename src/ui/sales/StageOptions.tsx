@@ -101,14 +101,14 @@ export function StageOptions() {
         <span className="eyebrow">Facultatif</span>
         <h1 className="display-1 mt-3 text-ivory">Confort et protection</h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-300">
-          Options réellement disponibles sur <span className="text-ivory">{product.displayName}</span> chez
+          Options réellement disponibles sur <span className="text-ivory">{product.commercialName || product.displayName}</span> chez
           ce laboratoire. Les combinaisons impossibles disparaissent automatiquement.
         </p>
 
-        {product.coatingLabel && (
+        {product.coatingGloss && (
           <div className="mt-5 max-w-3xl">
             <Notice tone="ok" title="Déjà inclus dans ce verre">
-              {product.coatingLabel}
+              {product.coatingGloss}
               {product.uvNm ? ` · protection UV jusqu’à ${product.uvNm} nm` : ''}
               {product.photochromic ? ' · teinte variable' : ''}
               {product.polarized ? ' · polarisation' : ''}

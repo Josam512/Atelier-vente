@@ -112,8 +112,11 @@ export function lensLine(
     kind: 'verre',
     refId: product.id,
     labId: product.labId,
-    label: product.displayName,
-    detail: product.rawName,
+    // Le devis porte le nom du catalogue ; la lecture en clair, deduite par
+    // l'application, ne vient qu'en second. On ne renomme pas un produit
+    // que le laboratoire fabrique et facture sous son propre nom.
+    label: product.commercialName || product.displayName,
+    detail: product.displayName,
     category: categoryOf(product),
     subCategory: subCategoryOf(product),
     tier: tierOf(product),

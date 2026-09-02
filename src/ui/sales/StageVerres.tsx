@@ -21,6 +21,8 @@ import {
 } from '@/domain/classify'
 import {
   coatingOptions,
+  treatmentOptions,
+  type TreatmentOption,
   emptySelection,
   gammeOptions,
   indexOptions,
@@ -32,7 +34,7 @@ import {
 } from '@/domain/lensChoice'
 import type { LensProduct } from '@/domain/types'
 import { computePrice, formatMoney } from '@/domain/pricing'
-import { maxAbsPower } from '@/domain/prescription'
+import { additionOf, isRxFilled, maxAbsPower } from '@/domain/prescription'
 import { recommend, FREE_EXPLORATION_MESSAGE } from '@/domain/recommendation'
 import { compareIndexes, effectiveDiameterFromBoxing } from '@/domain/thickness'
 import { useCatalogStore } from '@/state/catalogStore'
@@ -99,6 +101,7 @@ function Choice({
 export function StageVerres() {
   const labs = useCatalogStore((s) => s.labs)
   const products = useCatalogStore((s) => s.products)
+  const allSupplements = useCatalogStore((s) => s.supplements)
   const pricing = useSettingsStore((s) => s.pricing)
   const scoped = useSettingsStore((s) => s.scoped)
   const overrides = useSettingsStore((s) => s.overrides)
@@ -109,6 +112,7 @@ export function StageVerres() {
   const activeEquipment = useSaleStore((s) => s.activeEquipment)
   const equipment = useSaleStore((s) => s.equipments.find((e) => e.rank === s.activeEquipment))
   const selectProduct = useSaleStore((s) => s.selectProduct)
+  const setSupplements = useSaleStore((s) => s.setSupplements)
   const next = useSaleStore((s) => s.next)
 
   const [labId, setLabId] = useState<string>(() => labs[0]?.id ?? '')
@@ -131,8 +135,27 @@ export function StageVerres() {
     () => products.filter((p) => p.labId === labId && p.active),
     [products, labId],
   )
+  const supplements = useMemo(
+    () => allSupplements.filter((s) => s.labId === labId),
+    [allSupplements, labId],
+  )
 
   const advice = useMemo(() => recommend(client, prescription), [client, prescription])
+
+  /**
+   * Familles que l'ordonnance exclut.
+   *
+   * Une correction sans addition est unifocale : proposer un progressif ou un
+   * degressif n'a alors aucun sens optique. L'opticien garde la main — une
+   * addition non saisie n'est pas une addition nulle — mais il doit le vouloir.
+   */
+  const [forceAll, setForceAll] = useState(false)
+  const rxFilled = isRxFilled(prescription)
+  const addition = additionOf(prescription)
+  const blockedFamilies = useMemo<Set<SalesFamily>>(() => {
+    if (forceAll || !rxFilled || addition != null) return new Set()
+    return new Set<SalesFamily>(['progressif', 'bureau'])
+  }, [forceAll, rxFilled, addition])
   const power = maxAbsPower(prescription)
   const frame = equipment?.frame
 
@@ -159,6 +182,41 @@ export function StageVerres() {
       scoped,
       overrides.get(product.id),
     ).sellingPriceTtc
+
+  /**
+   * Traitements proposables pour le verre en cours de composition.
+   * Intégrés à la référence, ou facturés en supplément par le laboratoire :
+   * les deux comptent, et le tarif est celui de cette gamme.
+   */
+  const treatments = useMemo(() => treatmentOptions(pool, supplements), [pool, supplements])
+  const bareLenses = useMemo(() => pool.filter((p) => p.coatingCode == null).length, [pool])
+  /** Codes que cette étape pilote : les autres suppléments ne bougent pas. */
+  const treatmentCodes = useMemo(
+    () => new Set(supplements.filter((s) => s.kind === 'traitement').map((s) => s.code)),
+    [supplements],
+  )
+
+  /** Surcoût du traitement, converti au tarif de vente du magasin. */
+  const treatmentPrice = (o: TreatmentOption) => {
+    if (o.origin === 'integre') return undefined
+    if (o.priceHt == null) return undefined
+    if (o.priceHt === 0 && (o.priceMaxHt ?? 0) === 0) return 'Inclus'
+    const toTtc = (ht: number) =>
+      computePrice(
+        { productId: `sup_${o.code}`, labId, category: 'traitement', listPriceHt: ht },
+        pricing,
+        scoped,
+        undefined,
+      ).sellingPriceTtc
+    const min = toTtc(o.priceHt)
+    const max = o.priceMaxHt != null && o.priceMaxHt !== o.priceHt ? toTtc(o.priceMaxHt) : null
+    if (min == null) return undefined
+    if (max == null || max === min) return min === 0 ? 'Inclus' : `+ ${formatMoney(min)}`
+    // Le laboratoire ne facture pas pareil toutes les références de la gamme.
+    return min === 0
+      ? `Inclus, jusqu’à + ${formatMoney(max)}`
+      : `+ ${formatMoney(min)} à ${formatMoney(max)}`
+  }
 
   /** Prix d'appel d'un groupe : le moins cher, tel qu'il sera facturé. */
   const fromPrice = (bucket: LensProduct[]) => {
@@ -189,6 +247,20 @@ export function StageVerres() {
     }
   }, [resolved, equipment?.productId, selectProduct])
 
+  // Le traitement vendu en supplément se facture sur l'équipement, au tarif
+  // que le laboratoire applique à cette référence précise.
+  const currentSupplements = equipment?.supplementCodes
+  useEffect(() => {
+    if (!currentSupplements) return
+    const chosen = selection.supplement
+    const others = currentSupplements.filter((c) => !treatmentCodes.has(c))
+    const wanted = chosen ? [...others, chosen] : others
+    const same =
+      wanted.length === currentSupplements.length &&
+      wanted.every((c) => currentSupplements.includes(c))
+    if (!same) setSupplements(wanted)
+  }, [selection.supplement, currentSupplements, treatmentCodes, setSupplements])
+
   const answer = (patch: Partial<LensSelection>) => {
     setSelection((current) => ({ ...current, ...patch }))
     if (!isLastStep) setStepIndex((i) => i + 1)
@@ -217,9 +289,16 @@ export function StageVerres() {
     let label = '—'
     if (id === 'famille' && value) label = SALES_FAMILY_LABELS[value as SalesFamily]
     else if (id === 'indice' && value != null) label = `Indice ${value}`
-    else if (id === 'traitement' && value) {
-      label =
-        coatingOptions(labProducts).find((o) => o.value === value)?.label ?? String(value)
+    else if (id === 'traitement') {
+      // Le traitement peut avoir ete repondu de deux facons : integre a la
+      // reference, ou pris en supplement. Les deux se lisent dans le fil.
+      const code = selection.traitement ?? selection.supplement
+      if (code) {
+        label =
+          treatments.find((t) => t.code === code)?.label ??
+          coatingOptions(labProducts, supplements).find((o) => o.value === code)?.label ??
+          code
+      }
     } else if (value != null) label = String(value)
     return { id, label }
   })
@@ -294,23 +373,26 @@ export function StageVerres() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
               {(Object.keys(SALES_FAMILY_LABELS) as SalesFamily[]).map((f) => {
                 const bucket = pool.filter((p) => familyOf(p) === f)
+                const blocked = blockedFamilies.has(f)
                 return (
                   <button
                     key={f}
                     type="button"
-                    disabled={bucket.length === 0}
+                    disabled={bucket.length === 0 || blocked}
                     data-selected={selection.famille === f}
                     onClick={() => answer({ famille: f, gamme: null, indice: null, traitement: null, option: null })}
                     className="choice-card min-h-[164px] disabled:opacity-30"
                   >
-                    {advice.confidence !== 'aucune' && advice.family === f && (
+                    {advice.confidence !== 'aucune' && advice.family === f && !blocked && (
                       <span className="absolute right-3 top-3">
                         <Pill tone="brass">Conseillé</Pill>
                       </span>
                     )}
                     <span className="mb-3 text-2xl text-brass-400">{FAMILY_ICONS[f]}</span>
                     <span className="font-display text-lg text-ivory">{SALES_FAMILY_LABELS[f]}</span>
-                    <span className="mt-1.5 text-xs leading-relaxed text-ink-300">{FAMILY_PITCH[f]}</span>
+                    <span className="mt-1.5 text-xs leading-relaxed text-ink-300">
+                      {blocked ? 'Sans addition à l’ordonnance, la correction est unifocale.' : FAMILY_PITCH[f]}
+                    </span>
                     <span className="num mt-auto pt-3 text-2xs text-ink-500">
                       {bucket.length} références
                     </span>
@@ -318,6 +400,16 @@ export function StageVerres() {
                 )
               })}
             </div>
+          )}
+
+          {step === 'famille' && blockedFamilies.size > 0 && (
+            <button
+              type="button"
+              className="btn-quiet mt-4 text-xs"
+              onClick={() => setForceAll(true)}
+            >
+              L’addition n’est pas sur l’ordonnance — tout afficher
+            </button>
           )}
 
           {step === 'gamme' && (
@@ -382,18 +474,49 @@ export function StageVerres() {
           )}
 
           {step === 'traitement' && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {coatingOptions(pool).map((o) => (
-                <Choice
-                  key={o.value}
-                  title={o.label}
-                  price={fromPrice(o.products)}
-                  meta={`${o.count} référence(s)`}
-                  selected={selection.traitement === o.value}
-                  onClick={() => answer({ traitement: o.value, option: null })}
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {treatments.map((o) => (
+                  <Choice
+                    key={o.code}
+                    title={o.label}
+                    detail={o.gloss}
+                    price={treatmentPrice(o)}
+                    meta={
+                      o.origin === 'integre'
+                        ? `${o.products.length} référence(s)`
+                        : 'Supplément du laboratoire'
+                    }
+                    selected={
+                      o.origin === 'integre'
+                        ? selection.traitement === o.code
+                        : selection.supplement === o.code
+                    }
+                    onClick={() =>
+                      answer({
+                        traitement: o.origin === 'integre' ? o.code : null,
+                        supplement: o.origin === 'supplement' ? o.code : null,
+                        option: null,
+                      })
+                    }
+                  />
+                ))}
+                {bareLenses > 0 && (
+                  <Choice
+                    title="Sans traitement"
+                    detail="Le verre reste nu — rare, mais le catalogue le permet."
+                    meta={`${bareLenses} référence(s)`}
+                    selected={selection.traitement === 'aucun'}
+                    onClick={() => answer({ traitement: 'aucun', supplement: null, option: null })}
+                  />
+                )}
+              </div>
+              <p className="mt-4 max-w-2xl text-xs leading-relaxed text-ink-500">
+                Noms et tarifs lus dans le catalogue du laboratoire. Le supplément affiché est celui
+                de cette gamme : un même traitement n’est pas facturé au même prix d’une gamme à
+                l’autre.
+              </p>
+            </>
           )}
 
           {step === 'option' && (

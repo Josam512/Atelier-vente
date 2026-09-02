@@ -11,7 +11,7 @@
  * marche exactement comme commencer par la gamme.
  */
 
-import type { LensProduct } from './types'
+import type { LensProduct, Supplement } from './types'
 import { familyOf, type SalesFamily } from './classify'
 
 export type LensDimension = 'famille' | 'gamme' | 'indice' | 'traitement' | 'option'
@@ -37,8 +37,13 @@ export interface LensSelection {
   famille: SalesFamily | null
   gamme: string | null
   indice: number | null
-  /** Code de traitement du catalogue, ou `null` pour « sans traitement ». */
+  /** Traitement intégré à la référence, ou `null` pour « sans traitement ». */
   traitement: string | null
+  /**
+   * Traitement facturé en supplément sur un verre nu. Exclusif du précédent :
+   * le laboratoire vend le même traitement d'une manière ou de l'autre.
+   */
+  supplement: string | null
   option: LensOption | null
 }
 
@@ -47,6 +52,7 @@ export const emptySelection = (): LensSelection => ({
   gamme: null,
   indice: null,
   traitement: null,
+  supplement: null,
   option: null,
 })
 
@@ -69,8 +75,11 @@ export function matchesSelection(
   if (ignore !== 'famille' && selection.famille && familyOf(product) !== selection.famille) return false
   if (ignore !== 'gamme' && selection.gamme && (product.family ?? 'Autres') !== selection.gamme) return false
   if (ignore !== 'indice' && selection.indice != null && product.index !== selection.indice) return false
-  if (ignore !== 'traitement' && selection.traitement && coatingKeyOf(product) !== selection.traitement) {
-    return false
+  if (ignore !== 'traitement') {
+    if (selection.traitement && coatingKeyOf(product) !== selection.traitement) return false
+    // Un traitement en supplément ne change pas la référence, mais tous les
+    // verres ne l'acceptent pas : ceux-là sortent du choix.
+    if (selection.supplement && product.supplementPrices[selection.supplement] == null) return false
   }
   if (ignore !== 'option' && selection.option && optionOf(product) !== selection.option) return false
   return true
@@ -143,15 +152,115 @@ export function indexOptions(products: LensProduct[]): Array<DimensionOption<num
   ).sort((a, b) => a.value - b.value)
 }
 
-/** Traitements réellement présents, nommés comme au catalogue. */
-export function coatingOptions(products: LensProduct[]): Array<DimensionOption<string>> {
+/** Traitements intégrés à une référence, nommés comme au catalogue. */
+export function coatingOptions(
+  products: LensProduct[],
+  supplements: Supplement[] = [],
+): Array<DimensionOption<string>> {
+  const byCode = new Map(supplements.map((s) => [s.code, s]))
   return group(
     products,
     coatingKeyOf,
     (key, sample) => ({
-      label: sample.coatingLabel ?? (key === 'aucun' ? 'Sans traitement' : key),
+      // Le nom vendu est celui du catalogue. La glose maison n'est là que pour
+      // traduire le sigle au porteur : « HMC » d'abord, « antireflet
+      // standard » en dessous.
+      label: byCode.get(key)?.label ?? (key === 'aucun' ? 'Sans traitement' : key),
+      sublabel: sample.coatingGloss,
     }),
   ).sort((a, b) => (a.fromListPriceHt ?? 0) - (b.fromListPriceHt ?? 0))
+}
+
+/**
+ * Traitement proposable, quelle que soit la façon dont le verrier le vend.
+ *
+ * Un laboratoire publie ses traitements de deux manières, et les deux comptent :
+ * intégrés à une référence complète (« Attitude III 1.6 HMC »), ou vendus en
+ * supplément sur un verre nu. N'afficher que les premiers, comme le faisait la
+ * version précédente, cachait la majorité du catalogue — six traitements
+ * intégrés contre vingt-deux suppléments sur une même gamme Shamir.
+ *
+ * Le prix est celui de CE verre : un même traitement ne vaut pas le même
+ * montant d'une gamme à l'autre, et le tarif fournisseur est porté par
+ * l'association verre × supplément, pas par le supplément seul.
+ */
+export interface TreatmentOption {
+  code: string
+  /** Nom du catalogue, jamais reformulé. */
+  label: string
+  /** Traduction maison du sigle, quand elle existe. */
+  gloss?: string
+  origin: 'integre' | 'supplement'
+  /**
+   * Majoration HT pour ce verre. `null` quand le traitement est déjà dans la
+   * référence ; zéro veut dire « inclus », pas « inconnu ».
+   */
+  priceHt: number | null
+  /** Majoration la plus haute, quand elle varie d'une référence à l'autre. */
+  priceMaxHt: number | null
+  /** Références concernées, pour la suite du parcours. */
+  products: LensProduct[]
+}
+
+export function treatmentOptions(
+  products: LensProduct[],
+  supplements: Supplement[],
+): TreatmentOption[] {
+  const treatments = supplements.filter((s) => s.kind === 'traitement' && s.active)
+  const out = new Map<string, TreatmentOption>()
+
+  // 1. Ceux que la référence porte déjà.
+  for (const option of coatingOptions(products, supplements)) {
+    if (option.value === 'aucun') continue
+    out.set(option.value, {
+      code: option.value,
+      label: option.label,
+      gloss: option.sublabel,
+      origin: 'integre',
+      priceHt: null,
+      priceMaxHt: null,
+      products: option.products,
+    })
+  }
+
+  // 2. Ceux que le laboratoire facture en supplément sur ces mêmes verres.
+  for (const supplement of treatments) {
+    const concerned = products.filter((p) => p.supplementPrices[supplement.code] != null)
+    if (concerned.length === 0) continue
+    // Un traitement déjà intégré n'est pas reproposé en supplément.
+    if (out.has(supplement.code)) continue
+    const prices = [...new Set(concerned.map((p) => p.supplementPrices[supplement.code]))]
+    out.set(supplement.code, {
+      code: supplement.code,
+      label: supplement.label,
+      gloss: undefined,
+      origin: 'supplement',
+      priceHt: Math.min(...prices),
+      priceMaxHt: Math.max(...prices),
+      products: concerned,
+    })
+  }
+
+  return [...out.values()].sort((a, b) => {
+    // Sans surcoût connu d'abord, puis du moins cher au plus cher.
+    const pa = a.priceHt ?? 0
+    const pb = b.priceHt ?? 0
+    if (pa !== pb) return pa - pb
+    return a.label.localeCompare(b.label, 'fr')
+  })
+}
+
+/** Le code désigne-t-il un traitement vendu en supplément sur ce verre ? */
+export function isSupplementTreatment(
+  code: string,
+  product: LensProduct,
+  supplements: Supplement[],
+): boolean {
+  if ((product.coatingCode ?? 'aucun') === code) return false
+  return (
+    supplements.some((s) => s.code === code && s.kind === 'traitement') &&
+    product.supplementPrices[code] != null
+  )
 }
 
 export function optionOptions(products: LensProduct[]): Array<DimensionOption<LensOption>> {
@@ -201,6 +310,7 @@ export function autoResolve(
         if (options.length === 1) patch.traitement = options[0].value
         break
       }
+
       case 'option': {
         const options = optionOptions(pool)
         if (options.length === 1) patch.option = options[0].value

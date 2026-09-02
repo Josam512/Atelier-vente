@@ -71,7 +71,14 @@ const SUPPLEMENT_KIND: Record<string, SupplementKind> = {
   '05': 'traitement',
 }
 
-/** Traitements identifiables dans les libelles fournisseur. */
+/**
+ * Traitements identifiables dans les libelles fournisseur.
+ *
+ * `label` n'est qu'une glose destinee a expliquer le sigle au porteur : le nom
+ * affiche reste celui du catalogue, lu dans la table des supplements du
+ * laboratoire (« HMC », « Glacier+ UV »). On n'invente jamais le nom d'un
+ * produit qu'on vend.
+ */
 const COATINGS: Array<{ re: RegExp; code: string; label: string; tier: number }> = [
   { re: /\bglacier\s*blue\s*shield|\bbls\b/i, code: 'BLS', label: 'Antireflet premium + filtre lumière bleue', tier: 3 },
   { re: /\bblue\s*zero\b|\bblz\b/i, code: 'BLZ', label: 'Filtre lumière bleue', tier: 3 },
@@ -221,7 +228,7 @@ export function buildDisplayName(p: {
   design: LensDesign
   family?: string
   index?: number
-  coatingLabel?: string
+  coatingGloss?: string
   photochromic: boolean
   polarized: boolean
   tintLabel?: string
@@ -231,7 +238,7 @@ export function buildDisplayName(p: {
   if (p.photochromic) technical.push('photochromique')
   if (p.polarized) technical.push('polarisé')
   else if (p.tintLabel) technical.push(`teinte ${p.tintLabel.toLowerCase()}`)
-  if (p.coatingLabel) technical.push(`· ${p.coatingLabel.toLowerCase()}`)
+  if (p.coatingGloss) technical.push(`· ${p.coatingGloss.toLowerCase()}`)
   const label = technical.join(' ')
   // La gamme d'abord : c'est elle qui distingue deux verres par ailleurs
   // identiques sur le papier.
@@ -430,7 +437,7 @@ export function parseAlfCatalog(text: string, options: AlfParseOptions = {}): Al
         design,
         family,
         index,
-        coatingLabel: coating.label,
+        coatingGloss: coating.label,
         photochromic,
         polarized,
         tintLabel,
@@ -453,7 +460,7 @@ export function parseAlfCatalog(text: string, options: AlfParseOptions = {}): Al
       tintLabel,
       mirror: MIRROR_RE.test(rawName),
       coatingCode: coating.code,
-      coatingLabel: coating.label,
+      coatingGloss: coating.label,
       minFittingHeight: design === 'unifocal' || design === 'afocal' ? undefined : num(f[43]),
       corridor: design === 'progressif' || design === 'degressif' ? num(f[34]) : undefined,
       officeUse: design === 'degressif' || OFFICE_RE.test(haystack),

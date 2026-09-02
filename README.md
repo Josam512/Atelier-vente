@@ -117,7 +117,8 @@ navigateur du téléphone.
 5. **Ses verres** — une question par écran : type de vision, gamme, finesse,
    traitement, puis verre clair / photochromique / teinté. Les gammes portent
    le nom du catalogue du laboratoire ; les déclinaisons deviennent les
-   réponses aux questions suivantes.
+   réponses aux questions suivantes. Sans addition à l'ordonnance, progressif
+   et dégressif ne sont pas proposés — la correction est unifocale.
 6. **Confort & protection** — uniquement les traitements que le laboratoire
    autorise réellement sur le verre retenu. Les prestations techniques
    (cylindre fort, prisme, diamètre réduit, détourage) se déduisent seules de
@@ -133,6 +134,31 @@ Seules les étapes 1, 5 et 8 sont nécessaires. Les autres se sautent.
 **Aucune donnée n'est obligatoire pour vendre.** En contrepartie, sans âge ni
 correction, le logiciel ne recommande rien : il l'affiche explicitement plutôt
 que de prétendre qu'un progressif est « recommandé » à un enfant de cinq ans.
+
+## Les traitements viennent du catalogue, jamais d'ailleurs
+
+Un verrier vend le même traitement de deux façons, et les deux comptent :
+intégré à une référence complète (« Attitude III 1.6 **HMC** »), ou facturé en
+supplément sur un verre nu. L'étape traitement liste les deux — vingt-trois
+choix sur une gamme Shamir, là où ne montrer que les références intégrées en
+laissait six.
+
+Chaque traitement porte **le nom du catalogue** : `HMC`, `Glacier+ UV`,
+`Miroir Power Gold`, `AntiFog Sun`. La traduction du sigle — « antireflet
+standard » — passe en sous-titre : elle explique, elle ne renomme pas.
+
+Le tarif affiché est **celui de cette gamme**, parce qu'il n'est pas le même
+d'une gamme à l'autre :
+
+| Traitement | Attitude III Fashion18 | Att3 Fashion18 |
+| --- | --- | --- |
+| Miroir Flash Blue | 16,50 € HT | 17,60 € HT |
+| Miroir Power Blue | 18,75 € HT | 19,80 € HT |
+
+Le tarif fournisseur est porté par l'association verre × supplément, pas par le
+supplément seul : c'est cette association que l'import lit, et c'est elle qui
+sert au devis. Quand le laboratoire n'annonce aucun surcoût, l'écran affiche
+« Inclus » — pas « 0 € », qui laisserait croire à un tarif manquant.
 
 ## L'ordre du parcours vous appartient
 

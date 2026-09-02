@@ -205,7 +205,7 @@ export function decomposeFamily(products: LensProduct[]): FamilyBreakdown | null
   const coatings = [...new Set(variants.map((v) => v.coating))].filter((c) => c !== baseCoating)
   for (const coating of coatings.sort()) {
     const label =
-      priced.find((p) => (p.coatingCode ?? '—') === coating)?.coatingLabel ??
+      priced.find((p) => (p.coatingCode ?? '—') === coating)?.coatingGloss ??
       (coating === '—' ? 'Traitement non identifié' : coating)
     const component = deriveComponent(variants, 'traitement', (v) => v.coating, baseCoating, label, coating)
     if (component) components.push(component)
@@ -228,7 +228,7 @@ export function decomposeFamily(products: LensProduct[]): FamilyBreakdown | null
     baseIndex,
     baseCoating: baseCoating === '—' ? null : baseCoating,
     baseLabel:
-      priced.find((p) => (p.coatingCode ?? '—') === baseCoating)?.coatingLabel ?? 'Sans traitement',
+      priced.find((p) => (p.coatingCode ?? '—') === baseCoating)?.coatingGloss ?? 'Sans traitement',
     basePriceHt,
     components,
     productCount: priced.length,
