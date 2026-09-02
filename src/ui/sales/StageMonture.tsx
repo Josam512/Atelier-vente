@@ -8,6 +8,7 @@ import { searchFrames } from '@/domain/frames'
 import { matchFrames, readFrameText, type FrameMatch, type FrameReading } from '@/domain/ocr/frame'
 import { CameraCapture } from '../shared/CameraCapture'
 import { useOcr } from '../shared/useOcr'
+import { ocrVariants } from '../shared/ocrImage'
 import { parseOma } from '@/domain/oma'
 import { effectiveDiameterFromBoxing } from '@/domain/thickness'
 import { MOUNT_LABELS, type MountType } from '@/domain/prestations'
@@ -63,10 +64,22 @@ export function StageMonture() {
     setReading(null)
     const reader = new FileReader()
     reader.onload = async () => {
-      const result = await recognize(String(reader.result))
-      if (!result) return
-      setScanText(result.text.replace(/\s+/g, ' ').trim())
-      const lu = readFrameText(result.text, brands)
+      // Une gravure de branche est minuscule et souvent en contre-jour :
+      // on tente l'image préparée avant l'originale.
+      let text: string | null = null
+      let lu: FrameReading | null = null
+      for (const variant of await ocrVariants(String(reader.result))) {
+        const result = await recognize(variant)
+        if (!result) continue
+        const candidate = readFrameText(result.text, brands)
+        if (!lu || candidate.modelTokens.length || candidate.sizeA != null || candidate.gtin) {
+          text = result.text
+          lu = candidate
+        }
+        if (candidate.modelTokens.length || candidate.sizeA != null || candidate.gtin) break
+      }
+      if (!lu) return
+      setScanText((text ?? '').replace(/\s+/g, ' ').trim())
       setReading(lu)
       // Les cotes gravées sont exploitables même si aucune référence ne sort.
       if (lu.sizeA != null || lu.bridge != null) {

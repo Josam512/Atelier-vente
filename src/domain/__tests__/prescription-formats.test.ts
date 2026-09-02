@@ -142,3 +142,42 @@ describe('choix de cylindre offerts à la saisie', () => {
     expect(converti).toMatchObject({ sphere: 2.25, cylinder: 0.75, axis: 80 })
   })
 })
+
+describe('photo de comptoir : ce que le moteur rend vraiment', () => {
+  // Texte réellement produit par la reconnaissance sur une ordonnance
+  // photographiée de biais, sous un reflet. La ligature Œ y sort « (E » sur
+  // une ligne et « ( » sur l'autre, la lettre E ayant disparu.
+  const LU = `HEDWIGE DE LAUNAY
+paris. 1€ vendredi 12 juin 2026
+(il droit : (160° 0.25) -5.25
+(Eil gauche : (65° -0.25) -5.25
+Renouvellement, verres rayés.`
+
+  it('lit les deux yeux malgré la ligature abîmée', () => {
+    const r = readPrescription(LU)
+    expect(r.od?.values).toMatchObject({ sphere: -5.25, axis: 160 })
+    expect(r.og?.values).toMatchObject({ sphere: -5.25, cylinder: -0.25, axis: 65 })
+  })
+
+  it('lit le cylindre écrit dans la parenthèse de l’axe', () => {
+    // « (65° -0.25) » : l'axe et le cylindre partagent la parenthèse.
+    expect(readPrescription('Œil gauche : (65° -0.25) -5.25').og?.values).toMatchObject({
+      cylinder: -0.25,
+      axis: 65,
+    })
+  })
+
+  it('n’annonce pas « confiance haute » sur un cylindre dont le signe est perdu', () => {
+    const r = readPrescription(LU)
+    expect(r.od?.confidence).toBe('moyenne')
+    expect(r.og?.confidence).toBe('haute')
+  })
+
+  it('ne prend pas une tournure française pour une désignation d’œil', () => {
+    for (const phrase of ["s'il droit devant", 'il gauche de la porte']) {
+      const r = readPrescription(phrase)
+      expect(r.od).toBeUndefined()
+      expect(r.og).toBeUndefined()
+    }
+  })
+})

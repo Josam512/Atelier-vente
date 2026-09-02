@@ -28,6 +28,7 @@ import { useSettingsStore } from '@/state/settingsStore'
 import { readPrescription, mergeReading, type PrescriptionReading } from '@/domain/ocr/prescription'
 import { CameraCapture } from '../shared/CameraCapture'
 import { useOcr } from '../shared/useOcr'
+import { ocrVariants } from '../shared/ocrImage'
 import { NumberSelect, Notice, ProgressBar, cx } from '../shared/primitives'
 import { fmtDiopter as fmt } from '@/domain/prescription'
 
@@ -155,9 +156,17 @@ export function StageCorrection() {
       const dataUrl = String(reader.result)
       setImage(dataUrl)
       setReading(null)
-      const result = await recognize(dataUrl)
-      if (!result) return
-      const lu = readPrescription(result.text)
+      // Une photo de comptoir ne se lit pas telle quelle : on essaie d'abord
+      // l'image préparée, puis les suivantes tant que rien n'est exploitable.
+      let lu: PrescriptionReading | null = null
+      for (const variant of await ocrVariants(dataUrl)) {
+        const result = await recognize(variant)
+        if (!result) continue
+        const candidate = readPrescription(result.text)
+        if (!lu || candidate.od || candidate.og) lu = candidate
+        if (candidate.od || candidate.og) break
+      }
+      if (!lu) return
       setReading(lu)
       // Report immediat : l'opticien photographie pour ne pas ressaisir. Les
       // valeurs deja saisies a la main sont preservees, et le report s'annule.
@@ -261,17 +270,21 @@ export function StageCorrection() {
                 {!reading.od && !reading.og ? (
                   <>
                     <p className="mt-2 text-sm text-ink-200">
-                      Aucune correction n’a pu être lue sur cette image. Cadrez le tableau OD / OG au
-                      plus près, ou saisissez les valeurs à la main.
+                      {reading.rawText.trim()
+                        ? 'Du texte a été lu, mais aucune correction n’y a été reconnue.'
+                        : 'Rien n’a été lu sur cette image.'}
                     </p>
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-2xs text-ink-500">
-                        Voir le texte reconnu
-                      </summary>
-                      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs text-ink-400">
-                        {reading.rawText || '(aucun texte)'}
-                      </pre>
-                    </details>
+                    {/* Le texte reconnu est la seule façon de savoir si
+                        l'échec vient de la photo ou de l'analyse : il
+                        s'affiche donc directement, pas derrière un repli. */}
+                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs leading-relaxed text-ink-300">
+                      {reading.rawText.trim() || '(aucun texte)'}
+                    </pre>
+                    <p className="mt-2 text-xs leading-relaxed text-ink-400">
+                      Reprenez la photo au plus près des lignes OD / OG, à plat et sans reflet :
+                      c’est la seule chose qui change vraiment le résultat. Sinon, saisissez les
+                      valeurs à la main juste en dessous.
+                    </p>
                   </>
                 ) : (
                   <>

@@ -90,10 +90,21 @@
 
 **Caméra et reconnaissance**
 - Reconnaissance de texte locale, moteur auto-hébergé chargé à la demande.
+- Photo préparée avant lecture : agrandissement, niveaux de gris pondérés,
+  seuillage adaptatif par image intégrale. Une photo prise de biais sous un
+  néon ne rendait rien du tout ; elle se lit désormais. Les variantes sont
+  essayées dans l'ordre — seuillée, en gris, brute — et la première qui donne
+  une correction exploitable est retenue.
 - Ordonnance : photo ou import, extraction OD/OG sphère, cylindre, axe,
   addition, niveau de confiance et ligne source. Formes reconnues : « OD/OG »,
   « Oeil droit » sans ligature comme « Œil droit », « OEIL DROIT », « Oeil D »,
-  « Right eye », en phrase comme en colonnes, avec ou sans symbole degré. Les valeurs sont reportées
+  « Right eye », en phrase comme en colonnes, avec ou sans symbole degré. La
+  ligature « Œ » est reconnue même quand le moteur la rend « (E » ou « ( ».
+  Le cylindre est lu aussi lorsqu'il partage la parenthèse de l'axe —
+  « (160° -0.25) -5.25 ». Un cylindre dont le signe s'est perdu à la lecture
+  n'est jamais annoncé en confiance haute.
+- En cas d'échec, le texte reconnu s'affiche directement, sans repli : c'est
+  la seule façon de savoir si la photo ou l'analyse est en cause. Les valeurs sont reportées
   aussitôt dans les champs — transposées si le magasin travaille en cylindre
   positif — et le report s'annule d'un clic.
 - Branche de monture : extraction marque, référence, coloris et cotes gravées,
@@ -146,7 +157,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 244 tests automatisés.
+- 248 tests automatisés.
 
 ## Volontairement hors périmètre
 

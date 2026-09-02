@@ -72,7 +72,17 @@ export function normalizeOcrText(input: string): string {
 // plupart des ordonnances de laboratoire écrivent « Oeil droit », et une
 // classe de caractères [œoe] ne couvre qu'un caractère — elle laissait donc
 // passer « Oeil » et lisait une ordonnance entière sans y trouver un seul œil.
-const OEIL = '(?:œ|oe|o|e)il'
+/**
+ * « Œil », tel que le moteur le rend réellement.
+ *
+ * La ligature est le caractère que la reconnaissance rate le plus souvent :
+ * sur une même photo elle donne « (Eil » sur une ligne et « (il » sur la
+ * suivante, la lettre E ayant purement disparu. On accepte donc n'importe
+ * quel préfixe court avant « il », y compris aucun : « il droit » et
+ * « il gauche » ne sont pas des tournures françaises, la confusion est sans
+ * risque.
+ */
+const OEIL = '(?:[œæ(]?\\s?(?:oe|ce|[ceo])?)?il'
 const EYE_RIGHT_STRONG = new RegExp(
   `(?:^|[^a-z0-9])(?:[o0]\\s?\\.?\\s?d\\.?|${OEIL}\\s*\\.?\\s+(?:droit|dr|d)\\b|right\\s+eye)(?![a-z])`,
   'i',
@@ -182,13 +192,22 @@ export function parseEyeLine(line: string): { values: EyeRx; confidence: ReadCon
     }
   }
 
-  // Le cylindre est souvent entre parenthèses.
-  const parenMatch = repaired.match(/\(\s*([+-]?\d{1,2}[.,]\d{1,2}|[+-]\d{1,2})\s*\)/)
-  if (parenMatch) {
-    const cylinder = Number(parenMatch[1].replace(',', '.'))
+  // Le cylindre est souvent entre parenthèses — seul, « (-1.50) », ou
+  // accompagné de l'axe, « (160° -0.25) », comme l'écrivent beaucoup
+  // d'ophtalmologistes. On prend dans la parenthèse la première puissance qui
+  // ne porte pas le symbole degré : l'axe, lui, le porte.
+  let unsignedCylinder = false
+  for (const group of repaired.match(/\([^)]*\)/g) ?? []) {
+    const candidate = group.match(/[+-]?\d{1,2}[.,]\d{1,2}(?!\s*°)|[+-]\d{1,2}(?![\d.,]|\s*°)/)
+    if (!candidate) continue
+    const cylinder = Number(candidate[0].replace(',', '.'))
     if (isPower(cylinder)) {
       values.cylinder = round2(cylinder)
+      // Un signe perdu à la lecture change un cylindre du tout au tout : on le
+      // reporte quand même, mais sans prétendre en être sûr.
+      unsignedCylinder = !/^[+-]/.test(candidate[0]) && cylinder !== 0
       matched++
+      break
     }
   }
 
@@ -237,8 +256,9 @@ export function parseEyeLine(line: string): { values: EyeRx; confidence: ReadCon
   if (values.sphere == null) return null
 
   // Sphère seule : plausible mais peu contrôlée. Sphère + cylindre + axe : sûr.
-  const confidence: ReadConfidence =
-    matched >= 3 ? 'haute' : matched === 2 ? 'moyenne' : 'faible'
+  let confidence: ReadConfidence = matched >= 3 ? 'haute' : matched === 2 ? 'moyenne' : 'faible'
+  // Un cylindre sans signe reste douteux, quel que soit le reste de la ligne.
+  if (unsignedCylinder && confidence === 'haute') confidence = 'moyenne'
 
   return { values, confidence }
 }
