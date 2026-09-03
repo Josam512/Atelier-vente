@@ -12,7 +12,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit false --emitDeclarationOnly false",
     "e2e": "node e2e/parcours.mjs",
-    "build:preview": "node scripts/build-ocr-assets.mjs && vite build --config vite.config.preview.ts",
+    "build:preview": "node scripts/build-ocr-assets.mjs && node scripts/build-demo-frames.mjs samples/AFM_STD_FR.CM.txt && vite build --config vite.config.preview.ts",
     "build:artifact": "npm run build:preview && node scripts/build-artifact.mjs",
     "postinstall": "node scripts/setup-ocr.mjs",
     "setup:ocr": "node scripts/setup-ocr.mjs"

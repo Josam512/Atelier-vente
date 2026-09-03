@@ -98,8 +98,16 @@ const SAFILO: FrameDialect = {
   imageUrl: 47,
 }
 
-/** Andy Brook : enregistrement 30, tarif en euros, pas de photo. */
-const ANDY_BROOK: FrameDialect = {
+/**
+ * Enregistrement 30, tarif en euros — Andy Brook, AFM Optic et les catalogues
+ * bâtis sur ce gabarit.
+ *
+ * Deux fournisseurs sur ce même gabarit ne remplissent pas les mêmes champs :
+ * AFM renseigne la hauteur de calibre et la vignette, Andy Brook les laisse
+ * vides. On lit donc les deux positions, et un champ vide reste vide sans
+ * fausser la fiche.
+ */
+const RECORD_30: FrameDialect = {
   record: '30',
   reference: 5,
   gtin: 2,
@@ -108,13 +116,15 @@ const ANDY_BROOK: FrameDialect = {
   colorLabel: 13,
   colorCode: 12,
   sizeA: 19,
+  sizeB: 40,
   bridge: 20,
   temple: 21,
   price: 26,
   priceInCents: false,
+  imageUrl: 54,
 }
 
-const DIALECTS = [SAFILO, ANDY_BROOK]
+const DIALECTS = [SAFILO, RECORD_30]
 
 /** Champs de la fiche monture `31`. */
 const LEGACY = {

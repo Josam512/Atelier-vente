@@ -13,7 +13,16 @@ import App from './App'
 import { initDatabase } from './db/database'
 import { useCatalogStore } from './state/catalogStore'
 import { parseAlfCatalog } from './domain/edi/alf'
-import { DEMO_CATALOG_REFERENCES, loadDemoCatalog } from './demo/load'
+import {
+  DEMO_CATALOG_REFERENCES,
+  DEMO_FRAMES_COUNT,
+  DEMO_FRAMES_NAME,
+  loadDemoCatalog,
+  loadDemoFrames,
+} from './demo/load'
+import { decodeEdi } from './domain/edi/encoding'
+import { parseFrameCatalog } from './domain/edi/frames'
+import { useCommerceStore } from './state/commerceStore'
 import './styles/index.css'
 
 function Preview() {
@@ -42,6 +51,21 @@ function Preview() {
           })
           if (cancelled) return
           await useCatalogStore.getState().applyParseResult(parsed)
+        }
+
+        // Le catalogue montures voyage lui aussi avec la page : sans lui, la
+        // recherche par modèle et la lecture de gravure n'ont rien à trouver.
+        const commerce = useCommerceStore.getState()
+        await commerce.load()
+        if (cancelled) return
+        if (useCommerceStore.getState().frames.length === 0) {
+          setMessage(`Chargement de ${DEMO_FRAMES_COUNT.toLocaleString('fr-FR')} montures…`)
+          const buffer = await loadDemoFrames()
+          if (cancelled) return
+          const { text: framesText } = decodeEdi(buffer)
+          const catalogue = parseFrameCatalog(framesText, { fileName: DEMO_FRAMES_NAME })
+          if (cancelled) return
+          await useCommerceStore.getState().saveFrames(catalogue.frames)
         }
         if (!cancelled) setStatus('pret')
       } catch (error) {

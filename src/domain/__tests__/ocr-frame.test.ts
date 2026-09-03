@@ -153,3 +153,41 @@ describe('rapprochement avec le catalogue', () => {
     expect(matchFrames(readFrameText('░▒▓ ??? ▓▒░', brands), frames)).toHaveLength(0)
   })
 })
+
+describe('catalogue AFM : modèle et coloris de même allure', () => {
+  const AFM = resolve(__dirname, '../../../samples/AFM_STD_FR.CM.txt')
+  let afm: FrameRecord[]
+
+  beforeAll(() => {
+    afm = parseFrameCatalog(readFileSync(AFM, 'latin1'), { fileName: 'AFM_STD_FR.CM.txt' }).frames
+  })
+
+  it('lit la côte B, que ce fournisseur renseigne', () => {
+    // Safilo et Andy Brook ne la déclarent pas ; AFM si, en champ 40.
+    expect(afm.filter((f) => f.b != null).length).toBeGreaterThan(2000)
+    const p50 = afm.find((f) => f.model === 'P.50' && f.a === 45)
+    expect(p50?.b).toBe(38)
+  })
+
+  it('récupère les cotes quand le carré gravé est lu « 1 »', () => {
+    // Le moteur rend « 46□22 » aussi bien « 46022 » que « 46122 ».
+    for (const lu of ['MARYLL P.53 M.100 46122 145', 'MARYLL P.53 M.100 46022 145']) {
+      const r = readFrameText(lu, ['MARYLL'])
+      expect(r.sizeA).toBe(46)
+      expect(r.bridge).toBe(22)
+      expect(r.temple).toBe(145)
+    }
+  })
+
+  it('classe en tête la bonne taille et le bon coloris', () => {
+    // « P.53 » est un modèle, « M.100 » un coloris, et rien dans leur forme ne
+    // les distingue : c'est le catalogue qui tranche.
+    const reading = readFrameText('MARYLL P.53 M.100 46122 145', ['MARYLL'])
+    const [best] = matchFrames(reading, afm)
+    expect(best.frame.model).toBe('P.53')
+    expect(best.frame.colorCode).toBe('M.100')
+    expect(best.frame.a).toBe(46)
+    expect(best.reasons).toContain('Coloris')
+    expect(best.reasons).toContain('Calibre')
+  })
+})

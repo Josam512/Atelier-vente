@@ -12,3 +12,4 @@ public/ocr
 
 # Moteur OCR embarqué : généré par scripts/build-ocr-assets.mjs
 src/demo/ocr-assets.generated.ts
+src/demo/frames.generated.ts

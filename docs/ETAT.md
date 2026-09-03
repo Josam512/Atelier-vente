@@ -115,6 +115,11 @@
   la seule façon de savoir si la photo ou l'analyse est en cause. Les valeurs sont reportées
   aussitôt dans les champs — transposées si le magasin travaille en cylindre
   positif — et le report s'annule d'un clic.
+- Branche de monture : le carré gravé entre calibre et pont est rendu « 0 »,
+  « 1 », « O », « D » ou « l » selon la gravure — les trois cotes sont
+  reconstituées dans tous ces cas. Quand modèle et coloris ont la même allure
+  — « P.53 » et « M.100 » chez AFM —, c'est le catalogue qui tranche, aucune
+  expression régulière ne les séparant de façon fiable.
 - Branche de monture : extraction marque, référence, coloris et cotes gravées,
   rapprochement avec le catalogue montures, report des côtes. Quand aucune
   référence ne correspond, la lecture brute est affichée poste par poste,
@@ -137,8 +142,16 @@
   partir des autres choix déjà faits.
 
 **Montures**
-- Import EDI .CM, deux dialectes reconnus : Safilo (enregistrement 31, tarif en
-  centimes) et Andy Brook (enregistrement 30, tarif en euros). Marque, modèle,
+- Import EDI .CM, deux gabarits reconnus : Safilo (enregistrement 31, tarif en
+  centimes) et l'enregistrement 30, tarif en euros — Andy Brook, AFM Optic.
+  Deux fournisseurs d'un même gabarit ne remplissent pas les mêmes champs :
+  AFM déclare la hauteur de calibre et la vignette, Andy Brook les laisse
+  vides. Les deux positions sont lues, un champ vide restant vide.
+- Côte B enfin disponible sur un catalogue réel (2 090 montures AFM sur
+  2 186) : l'estimation d'épaisseur s'appuie alors sur le diamètre utile réel
+  plutôt que sur une valeur par défaut.
+- Catalogue AFM Optic embarqué dans la preview : 2 186 montures avec côtes,
+  coloris, tarifs et code-barres, chargées au premier lancement. Marque, modèle,
   coloris, côte A, pont, branche, EAN, tarif, photo. Absence de côte B
   signalée à l'import.
 - Jeu de caractères détecté fichier par fichier : les catalogues exportés en
@@ -164,7 +177,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 255 tests automatisés.
+- 258 tests automatisés.
 
 ## Volontairement hors périmètre
 
