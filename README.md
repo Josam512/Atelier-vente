@@ -35,15 +35,16 @@ Un fichier HTML unique, ouvrable d'un double-clic, sans serveur ni
 installation — pratique pour montrer l'outil à quelqu'un :
 
 ```bash
-npm run build:preview      # produit dist-preview/index.preview.html
-npm run build:artifact     # même chose, en fragment publiable
-npm run build:preview:ocr  # variante avec le moteur de reconnaissance embarqué
+npm run build:preview   # produit dist-preview/index.preview.html
+npm run build:artifact  # même chose, en fragment publiable
 ```
 
-La variante `:ocr` embarque le moteur de lecture de texte dans la page : la
-photo d'ordonnance et la photo de branche fonctionnent alors depuis un simple
-`file://`, sans serveur ni réseau. Elle pèse 8,6 Mo là où la preview simple en
-fait 1,3 : à réserver aux essais de reconnaissance.
+Un seul fichier, moteur de reconnaissance compris : la photo d'ordonnance, le
+PDF et la photo de branche fonctionnent depuis un simple `file://`, sans
+serveur ni réseau. Il y a eu un temps deux fichiers, l'un avec le moteur et
+l'autre sans ; c'était un piège, puisque ouvrir le mauvais donnait une erreur
+réseau incompréhensible au moment de photographier. La page pèse une dizaine
+de mégaoctets, ce qui est le prix d'un outil qui marche hors ligne.
 
 La preview embarque un catalogue de démonstration : 4 975 références réelles
 couvrant toutes les gammes, tous les designs et tous les indices, gzippées et

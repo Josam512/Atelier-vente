@@ -45,6 +45,11 @@ function repairDigits(input: string): string {
     .replace(/[–—−‒]/g, '-')
     .replace(/[·•]/g, '.')
     .replace(/,(?=\d)/g, '.')
+    // Un signe séparé de son nombre — « - 2.00 », fréquent sur une ordonnance
+    // manuscrite ou espacée — perdait son signe et rendait une puissance
+    // positive. On ne recolle que devant un nombre à décimales, pour ne pas
+    // transformer le tiret d'une date ou d'un intervalle en signe.
+    .replace(/([+-])\s+(?=\d{1,2}\.\d)/g, '$1')
 }
 
 /** Normalise la casse et les séparateurs avant analyse. */
@@ -264,26 +269,77 @@ export function parseEyeLine(line: string): { values: EyeRx; confidence: ReadCon
 }
 
 /** Analyse le texte complet reconnu sur une ordonnance. */
+/**
+ * Une ligne qui ressemble à une correction, marqueur ou non.
+ *
+ * Un marqueur d'œil est un confort, pas une garantie : beaucoup d'ordonnances
+ * le placent dans une colonne que la reconnaissance rend sur une autre ligne,
+ * et certaines n'en portent aucun — deux lignes de chiffres sous un en-tête
+ * « SPH CYL AXE » suffisent à un opticien. S'accrocher au marqueur, c'était ne
+ * rien lire dès que la mise en page sortait de l'ordinaire.
+ */
+interface Candidate {
+  line: string
+  eye: 'od' | 'og' | null
+  values: EyeRx
+  confidence: ReadConfidence
+}
+
+/** Une correction se reconnaît à une sphère, et à autre chose qu'une date. */
+function candidatesIn(lines: string[]): Candidate[] {
+  const out: Candidate[] = []
+  for (const line of lines) {
+    // Une ligne de pure prose n'a rien à faire ici, même si un nombre y traîne.
+    if (!/[+-]?\d{1,2}[.,]\d{1,2}/.test(repairDigits(line))) continue
+    const parsed = parseEyeLine(line)
+    if (!parsed) continue
+    out.push({ line, eye: eyeOf(line), values: parsed.values, confidence: parsed.confidence })
+  }
+  return out
+}
+
 export function readPrescription(rawText: string): PrescriptionReading {
   const text = normalizeOcrText(rawText)
   const lines = text.split('\n')
   const reading: PrescriptionReading = { missing: [], rawText: text }
 
-  for (const line of lines) {
-    const eye = eyeOf(line)
-    if (!eye) continue
+  const candidates = candidatesIn(lines)
 
-    const parsed = parseEyeLine(line)
-    if (!parsed) continue
-
+  // 1. Les lignes qui se désignent elles-mêmes font foi.
+  for (const c of candidates) {
+    if (!c.eye) continue
     const entry: EyeReading = {
-      eye,
-      values: parsed.values,
-      confidence: parsed.confidence,
-      sourceLine: line,
+      eye: c.eye,
+      values: c.values,
+      confidence: c.confidence,
+      sourceLine: c.line,
     }
-    if (eye === 'od' && !reading.od) reading.od = entry
-    if (eye === 'og' && !reading.og) reading.og = entry
+    if (c.eye === 'od' && !reading.od) reading.od = entry
+    if (c.eye === 'og' && !reading.og) reading.og = entry
+  }
+
+  // 2. Sinon, l'ordre décide : sur toute ordonnance, l'œil droit passe en
+  //    premier. Deux lignes de correction sans marqueur sont donc OD puis OG.
+  //    On l'annonce d'un cran de confiance en moins : c'est une convention,
+  //    pas une lecture.
+  if (!reading.od || !reading.og) {
+    const orphans = candidates.filter((c) => !c.eye)
+    const lower = (c: ReadConfidence): ReadConfidence =>
+      c === 'haute' ? 'moyenne' : c === 'moyenne' ? 'faible' : 'faible'
+    for (const c of orphans) {
+      const entry: EyeReading = {
+        eye: 'od',
+        values: c.values,
+        confidence: lower(c.confidence),
+        sourceLine: c.line,
+      }
+      if (!reading.od) {
+        reading.od = entry
+      } else if (!reading.og) {
+        reading.og = { ...entry, eye: 'og' }
+        break
+      }
+    }
   }
 
   // Une addition annoncée seule s'applique aux deux yeux.

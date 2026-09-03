@@ -181,3 +181,65 @@ Renouvellement, verres rayés.`
     }
   })
 })
+
+describe('mises en page sans marqueur d’œil', () => {
+  // Un marqueur est un confort, pas une garantie. Beaucoup d'ordonnances le
+  // placent dans une colonne que la reconnaissance rend sur une autre ligne,
+  // et certaines n'en portent aucun. L'ordre tranche alors : l'œil droit est
+  // toujours écrit en premier.
+  const deuxYeux = (r: ReturnType<typeof readPrescription>) => [r.od?.values, r.og?.values]
+
+  it('lit un tableau nu, sans OD ni OG', () => {
+    const r = readPrescription(`        SPH      CYL     AXE
+     -2.00    -1.00    180
+     -2.25    -0.75     15`)
+    expect(deuxYeux(r)).toMatchObject([
+      { sphere: -2, cylinder: -1, axis: 180 },
+      { sphere: -2.25, cylinder: -0.75, axis: 15 },
+    ])
+  })
+
+  it('lit quand le marqueur est sur une autre ligne que les valeurs', () => {
+    const r = readPrescription(`OD\n-2.00 (-1.00) 180°\nOG\n-2.25 (-0.75) 15°`)
+    expect(deuxYeux(r)).toMatchObject([
+      { sphere: -2, cylinder: -1, axis: 180 },
+      { sphere: -2.25, cylinder: -0.75, axis: 15 },
+    ])
+  })
+
+  it('lit une correction noyée dans de la prose', () => {
+    const r = readPrescription(`Madame Martin, 42 ans, contrôle annuel du 12/06/2026.
+Correction proposée :
+-2.00 (-1.00) 180
+-2.25 (-0.75) 15
+Revoir dans 2 ans.`)
+    expect(deuxYeux(r)).toMatchObject([
+      { sphere: -2, cylinder: -1, axis: 180 },
+      { sphere: -2.25, cylinder: -0.75, axis: 15 },
+    ])
+  })
+
+  it('annonce une confiance moindre quand seul l’ordre désigne l’œil', () => {
+    const sansMarqueur = readPrescription(`-2.00 (-1.00) 180\n-2.25 (-0.75) 15`)
+    const avecMarqueur = readPrescription(`OD -2.00 (-1.00) 180\nOG -2.25 (-0.75) 15`)
+    expect(sansMarqueur.od?.confidence).toBe('moyenne')
+    expect(avecMarqueur.od?.confidence).toBe('haute')
+  })
+
+  it('recolle un signe séparé de son nombre', () => {
+    // Écriture espacée : « O.D.  -  2,00   ( - 1,00 )   180 ° ».
+    const r = readPrescription('O.D.  -  2,00   ( - 1,00 )   180 °')
+    expect(r.od?.values).toMatchObject({ sphere: -2, cylinder: -1, axis: 180 })
+  })
+
+  it('ne transforme pas le tiret d’une date en signe', () => {
+    const r = readPrescription('Fait le 12 - 06 - 2026\nOD -2.00 (-1.00) 180')
+    expect(r.od?.values).toMatchObject({ sphere: -2, cylinder: -1, axis: 180 })
+    expect(r.og).toBeUndefined()
+  })
+
+  it('lit « R » et « L » en tête de colonne', () => {
+    const r = readPrescription('R  -2.00  -1.00  180\nL  -2.25  -0.75   15')
+    expect(deuxYeux(r)).toMatchObject([{ sphere: -2, axis: 180 }, { sphere: -2.25, axis: 15 }])
+  })
+})

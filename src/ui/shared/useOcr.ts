@@ -73,6 +73,28 @@ export function useOcr() {
     return worker
   }, [])
 
+/**
+ * Message compréhensible pour un opticien.
+ *
+ * Le moteur ne rejette pas toujours avec une Error : selon l'échec il renvoie
+ * un ErrorEvent, une chaîne, ou un objet quelconque. Tester `instanceof Error`
+ * laissait donc passer tel quel un « Uncaught NetworkError: Failed to execute
+ * importScripts… » à l'écran, ce qui ne dit rien à personne.
+ */
+function humanMessage(error: unknown): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : ((error as { message?: unknown })?.message ?? String(error))
+  const text = String(raw)
+  if (/fetch|network|load|import|404|worker/i.test(text)) {
+    return "Le moteur de reconnaissance n'a pas pu démarrer sur cet appareil. Rien n'est perdu : l'ordonnance reste affichée et les valeurs se saisissent juste en dessous. Si le problème persiste, rouvrez le fichier livré tel quel, sans le déplacer ni le renommer."
+  }
+  return `La lecture a échoué (${text.slice(0, 120)}). Saisissez les valeurs à la main juste en dessous.`
+}
+
   /** Reconnaît le texte d'une image. Renvoie null si le moteur est inaccessible. */
   const recognize = useCallback(
     async (image: Blob | string): Promise<{ text: string; confidence: number } | null> => {
@@ -83,16 +105,7 @@ export function useOcr() {
         setState({ status: 'pret', progress: 100, error: null })
         return { text: result.data.text, confidence: result.data.confidence }
       } catch (error) {
-        setState({
-          status: 'indisponible',
-          progress: 0,
-          error:
-            error instanceof Error && /fetch|network|load|404/i.test(error.message)
-              ? "Reconnaissance indisponible ici : le moteur se charge depuis le serveur de l'application, ce qu'un fichier HTML ouvert seul ne permet pas. Elle fonctionne dès que l'application est servie — « npm run dev -- --host » puis l'adresse du poste depuis le téléphone, ou l'installation en boutique. La saisie manuelle reste disponible."
-              : error instanceof Error
-                ? error.message
-                : String(error),
-        })
+        setState({ status: 'indisponible', progress: 0, error: humanMessage(error) })
         return null
       }
     },

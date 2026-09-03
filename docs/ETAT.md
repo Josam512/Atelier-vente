@@ -95,6 +95,14 @@
   néon ne rendait rien du tout ; elle se lit désormais. Les variantes sont
   essayées dans l'ordre — seuillée, en gris, brute — et la première qui donne
   une correction exploitable est retenue.
+- Ordonnance acceptée sous toutes ses formes : photo, capture d'écran, image
+  importée, et PDF — le texte d'un PDF de cabinet est lu directement, un PDF
+  scanné est rendu en image puis reconnu.
+- L'attribution des yeux ne dépend plus d'un marqueur : à défaut d'« OD » ou
+  d'« Œil droit », l'ordre tranche, l'œil droit étant toujours écrit en
+  premier. Tableaux nus, marqueur sur une autre ligne, correction noyée dans
+  la prose : tout se lit, avec un cran de confiance en moins quand seule la
+  convention désigne l'œil.
 - Ordonnance : photo ou import, extraction OD/OG sphère, cylindre, axe,
   addition, niveau de confiance et ligne source. Formes reconnues : « OD/OG »,
   « Oeil droit » sans ligature comme « Œil droit », « OEIL DROIT », « Oeil D »,
@@ -144,9 +152,8 @@
   couvrir tous ses traitements et tous ses suppléments, si bien que la
   démonstration propose exactement les mêmes traitements que le catalogue
   entier.
-- Seconde variante avec le moteur de reconnaissance embarqué : la lecture
-  d'ordonnance et de branche fonctionne alors depuis un simple `file://`,
-  sans serveur ni réseau.
+- Fichier unique, moteur de reconnaissance et moteur PDF compris : tout
+  fonctionne depuis un simple `file://`, sans serveur ni réseau.
 - Repli automatique quand IndexedDB est indisponible : tout fonctionne en
   mémoire, l'application le signale au lieu d'échouer.
 - Repli automatique quand les Web Workers sont indisponibles : l'analyse EDI
@@ -157,7 +164,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 248 tests automatisés.
+- 255 tests automatisés.
 
 ## Volontairement hors périmètre
 
@@ -174,10 +181,10 @@
 
 ## Limites connues
 
-- **La reconnaissance pèse lourd dans le fichier autonome.** Le moteur
-  embarqué fait passer la preview de 1,3 Mo à 8,6 Mo. La variante sans moteur
-  reste disponible pour une simple démonstration ; l'application installée,
-  elle, charge le moteur à la demande.
+- **La reconnaissance pèse lourd dans le fichier autonome.** Moteur de texte
+  et moteur PDF portent la page à une dizaine de mégaoctets. C'est le prix
+  d'un fichier qui fonctionne sans serveur ; l'application installée, elle,
+  charge le moteur à la demande.
 - **La côte B n'est pas fournie par tous les monturiers.** Safilo ne la
   déclare pas. Sans elle, le diamètre utile ne peut pas être déduit des seules
   cotes boxing : il faut la saisir, ou importer un fichier de forme.

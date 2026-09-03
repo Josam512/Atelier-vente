@@ -29,6 +29,7 @@ import { readPrescription, mergeReading, type PrescriptionReading } from '@/doma
 import { CameraCapture } from '../shared/CameraCapture'
 import { useOcr } from '../shared/useOcr'
 import { ocrVariants } from '../shared/ocrImage'
+import { isPdf, pdfEmbeddedText, pdfPagesToImages } from '../shared/pdf'
 import { NumberSelect, Notice, ProgressBar, cx } from '../shared/primitives'
 import { fmtDiopter as fmt } from '@/domain/prescription'
 
@@ -140,6 +141,7 @@ export function StageCorrection() {
 
   const fileRef = useRef<HTMLInputElement>(null)
   const [camera, setCamera] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState<PrescriptionReading | null>(null)
   const { state: ocr, recognize } = useOcr()
   const setPrescription = useSaleStore((s) => s.setPrescription)
@@ -149,34 +151,93 @@ export function StageCorrection() {
     applyCylinderMode(next)
   }
 
-  /** Photo reçue : on l'affiche, puis on tente la lecture automatique. */
+  /**
+   * Ordonnance reçue — photo, capture d'écran ou PDF.
+   *
+   * Trois sources de texte, de la plus fiable à la moins sûre : le texte que
+   * le PDF porte déjà, puis les pages rendues en image, puis la photo. On
+   * s'arrête dès qu'une correction est lue.
+   */
   const onImage = async (file: Blob) => {
-    const reader = new FileReader()
-    reader.onload = async () => {
-      const dataUrl = String(reader.result)
+    setReading(null)
+    setBusy(true)
+    try {
+      const asFile = file instanceof File ? file : null
+      let lu: PrescriptionReading | undefined
+      const retenir = (candidate: PrescriptionReading): boolean => {
+        if (!lu || candidate.od || candidate.og) lu = candidate
+        return Boolean(candidate.od || candidate.og)
+      }
+
+      if (asFile && isPdf(asFile)) {
+        // Un PDF de cabinet porte son texte en clair : le lire vaut mieux que
+        // le photographier pour le reconnaître ensuite.
+        try {
+          const texte = await pdfEmbeddedText(asFile)
+          if (texte.trim()) {
+            const direct = readPrescription(texte)
+            if (retenir(direct)) {
+              setImage(null)
+              setReading(direct)
+              reporter(direct)
+              return
+            }
+          }
+        } catch {
+          // PDF chiffré ou abîmé : on tentera le rendu en image.
+        }
+        const pages = await pdfPagesToImages(asFile).catch(() => [] as string[])
+        if (pages[0]) setImage(pages[0])
+        for (const page of pages) {
+          let trouve = false
+          for (const variant of await ocrVariants(page)) {
+            const result = await recognize(variant)
+            if (!result) continue
+            if (retenir(readPrescription(result.text))) {
+              trouve = true
+              break
+            }
+          }
+          if (trouve) break
+        }
+        const parPage = lu ?? { missing: [], rawText: '' }
+        setReading(parPage)
+        reporter(parPage)
+        return
+      }
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(new Error('Fichier illisible'))
+        reader.readAsDataURL(file)
+      })
       setImage(dataUrl)
-      setReading(null)
       // Une photo de comptoir ne se lit pas telle quelle : on essaie d'abord
       // l'image préparée, puis les suivantes tant que rien n'est exploitable.
-      let lu: PrescriptionReading | null = null
       for (const variant of await ocrVariants(dataUrl)) {
         const result = await recognize(variant)
         if (!result) continue
-        const candidate = readPrescription(result.text)
-        if (!lu || candidate.od || candidate.og) lu = candidate
-        if (candidate.od || candidate.og) break
+        if (retenir(readPrescription(result.text))) break
       }
       if (!lu) return
-      setReading(lu)
-      // Report immediat : l'opticien photographie pour ne pas ressaisir. Les
-      // valeurs deja saisies a la main sont preservees, et le report s'annule.
-      if (lu.od || lu.og) {
-        setUndo(useSaleStore.getState().prescription)
-        setPrescription(mergeReading(useSaleStore.getState().prescription, lu, { overwrite: false }))
-        applyCylinderMode(mode)
-      }
+      const parPhoto: PrescriptionReading = lu
+      setReading(parPhoto)
+      reporter(parPhoto)
+    } finally {
+      setBusy(false)
     }
-    reader.readAsDataURL(file)
+  }
+
+  /** Report immédiat des valeurs lues, annulable. */
+  const reporter = (lu: PrescriptionReading) => {
+    // L'opticien photographie pour ne pas ressaisir : les valeurs déjà saisies
+    // à la main sont préservées, et le report s'annule d'un clic.
+    if (lu.od || lu.og) {
+      setUndo(useSaleStore.getState().prescription)
+      setPrescription(mergeReading(useSaleStore.getState().prescription, lu, { overwrite: false }))
+      applyCylinderMode(mode)
+    }
   }
 
   /** Report forcé : la lecture l'emporte sur ce qui est déjà saisi. */
@@ -222,6 +283,7 @@ export function StageCorrection() {
               <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()}>
                 Importer un fichier
               </button>
+              {busy && <span className="text-xs text-ink-400">Lecture en cours…</span>}
               {image && (
                 <button
                   type="button"
@@ -237,7 +299,7 @@ export function StageCorrection() {
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,application/pdf,.pdf"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
