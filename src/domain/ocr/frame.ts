@@ -172,6 +172,9 @@ export function readFrameText(rawText: string, knownBrands: string[] = []): Fram
 
 const normalizeRef = (s: string) => clean(s).replace(/[^A-Z0-9]/g, '')
 
+/** « PP53 » redevient « P53 » : le moteur redouble souvent un caractère gravé. */
+const collapseRepeats = (s: string) => s.replace(/(.)\1+/g, '$1')
+
 /**
  * Confronte une lecture au catalogue montures.
  * Le score dit ce qui a réellement concordé : rien n'est affirmé sans raison.
@@ -208,7 +211,12 @@ export function matchFrames(
     const frameModel = normalizeRef(frame.model)
     for (const token of reading.modelTokens) {
       const key = normalizeRef(token)
-      if (key.length >= 3 && frameModel.includes(key)) {
+      // Le moteur double volontiers une lettre sur une gravure : « P.53 » sort
+      // « pP.53 ». On tolère donc le jeton dont les caractères répétés,
+      // ramenés à un seul, redonnent la référence — mais rien de plus : accepter
+      // tout jeton contenant la référence ferait correspondre « P.5 » à une
+      // gravure « P.53 ».
+      if (key.length >= 3 && (frameModel.includes(key) || collapseRepeats(key) === frameModel)) {
         score += 40
         reasons.push(`Modèle « ${token} »`)
         break

@@ -28,7 +28,40 @@ const assetBase = () => {
 
 type Worker = {
   recognize: (image: unknown) => Promise<{ data: { text: string; confidence: number } }>
+  setParameters: (params: Record<string, unknown>) => Promise<unknown>
   terminate: () => Promise<unknown>
+}
+
+/**
+ * Message compréhensible pour un opticien.
+ *
+ * Le moteur ne rejette pas toujours avec une Error : selon l'échec il renvoie
+ * un ErrorEvent, une chaîne, ou un objet quelconque. Tester `instanceof Error`
+ * laissait donc passer tel quel un « Uncaught NetworkError: Failed to execute
+ * importScripts… » à l'écran, ce qui ne dit rien à personne.
+ */
+/**
+ * Ce que l'image est censée contenir.
+ *
+ * Les valeurs sont celles de Tesseract : 3 découpe une page, 6 traite l'image
+ * comme un bloc de texte unique, 7 comme une seule ligne.
+ */
+export type OcrLayout = 'page' | 'bloc' | 'ligne'
+
+const PAGE_SEGMENTATION: Record<OcrLayout, number> = { page: 3, bloc: 6, ligne: 7 }
+
+function humanMessage(error: unknown): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : ((error as { message?: unknown })?.message ?? String(error))
+  const text = String(raw)
+  if (/fetch|network|load|import|404|worker/i.test(text)) {
+    return "Le moteur de reconnaissance n'a pas pu démarrer sur cet appareil. Rien n'est perdu : l'ordonnance reste affichée et les valeurs se saisissent juste en dessous. Si le problème persiste, rouvrez le fichier livré tel quel, sans le déplacer ni le renommer."
+  }
+  return `La lecture a échoué (${text.slice(0, 120)}). Saisissez les valeurs à la main juste en dessous.`
 }
 
 export function useOcr() {
@@ -73,34 +106,24 @@ export function useOcr() {
     return worker
   }, [])
 
-/**
- * Message compréhensible pour un opticien.
- *
- * Le moteur ne rejette pas toujours avec une Error : selon l'échec il renvoie
- * un ErrorEvent, une chaîne, ou un objet quelconque. Tester `instanceof Error`
- * laissait donc passer tel quel un « Uncaught NetworkError: Failed to execute
- * importScripts… » à l'écran, ce qui ne dit rien à personne.
- */
-function humanMessage(error: unknown): string {
-  const raw =
-    error instanceof Error
-      ? error.message
-      : typeof error === 'string'
-        ? error
-        : ((error as { message?: unknown })?.message ?? String(error))
-  const text = String(raw)
-  if (/fetch|network|load|import|404|worker/i.test(text)) {
-    return "Le moteur de reconnaissance n'a pas pu démarrer sur cet appareil. Rien n'est perdu : l'ordonnance reste affichée et les valeurs se saisissent juste en dessous. Si le problème persiste, rouvrez le fichier livré tel quel, sans le déplacer ni le renommer."
-  }
-  return `La lecture a échoué (${text.slice(0, 120)}). Saisissez les valeurs à la main juste en dessous.`
-}
-
-  /** Reconnaît le texte d'une image. Renvoie null si le moteur est inaccessible. */
+  /**
+   * Reconnaît le texte d'une image. Renvoie null si le moteur est inaccessible.
+   *
+   * `mise` décrit ce qu'on lui donne à lire. C'est le réglage décisif : par
+   * défaut le moteur cherche une page entière, et sur une photo de branche —
+   * une seule ligne gravée au milieu d'un fond — il ne rend alors rien du
+   * tout, sans erreur ni message. Mesuré sur une gravure AFM : « page » rend
+   * une chaîne vide, « ligne » rend « MARYLL p.53 M.100 46022 145 ».
+   */
   const recognize = useCallback(
-    async (image: Blob | string): Promise<{ text: string; confidence: number } | null> => {
+    async (
+      image: Blob | string,
+      mise: OcrLayout = 'page',
+    ): Promise<{ text: string; confidence: number } | null> => {
       try {
         const worker = await ensureWorker()
         setState((s) => ({ ...s, status: 'analyse', progress: 0, error: null }))
+        await worker.setParameters({ tessedit_pageseg_mode: PAGE_SEGMENTATION[mise] })
         const result = await worker.recognize(image)
         setState({ status: 'pret', progress: 100, error: null })
         return { text: result.data.text, confidence: result.data.confidence }

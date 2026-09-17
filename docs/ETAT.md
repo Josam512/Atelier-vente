@@ -45,7 +45,9 @@
 - Dossier client, correction en listes déroulantes, transposition cylindrique
   réglable, mesures, monture, verres, options, deuxième paire, récapitulatif.
 - Choix du verre en questions successives, une par écran : type de vision,
-  gamme, finesse, traitement, puis verre clair / photochromique / teinté.
+  amincissement, gamme, traitement, puis verre clair / photochromique /
+  teinté. C'est l'ordre de l'entretien : ce que le porteur doit voir, puis
+  l'épaisseur que sa correction impose, et seulement ensuite le confort.
   Le fil des réponses reste affiché et chacune se reprend d'un geste.
 - Type de vision borné par l'ordonnance : sans addition, progressif et
   dégressif sont refusés, avec une échappatoire explicite quand l'addition
@@ -115,6 +117,11 @@
   la seule façon de savoir si la photo ou l'analyse est en cause. Les valeurs sont reportées
   aussitôt dans les champs — transposées si le magasin travaille en cylindre
   positif — et le report s'annule d'un clic.
+- Mode de découpage adapté à ce qu'on lit : une page pour une ordonnance, une
+  ligne pour une gravure de branche. Cherchée comme une page entière, une
+  gravure ne rend rien du tout — chaîne vide, sans erreur ni message. Mesuré
+  sur une photo de branche AFM : « page » rend « », « ligne » rend
+  « MARYLL p.53 M.100 46022 145 ».
 - Branche de monture : le carré gravé entre calibre et pont est rendu « 0 »,
   « 1 », « O », « D » ou « l » selon la gravure — les trois cotes sont
   reconstituées dans tous ces cas. Quand modèle et coloris ont la même allure
@@ -177,7 +184,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 258 tests automatisés.
+- 260 tests automatisés.
 
 ## Volontairement hors périmètre
 

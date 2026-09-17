@@ -68,15 +68,23 @@ export function StageMonture() {
       // on tente l'image préparée avant l'originale.
       let text: string | null = null
       let lu: FrameReading | null = null
-      for (const variant of await ocrVariants(String(reader.result))) {
-        const result = await recognize(variant)
-        if (!result) continue
-        const candidate = readFrameText(result.text, brands)
-        if (!lu || candidate.modelTokens.length || candidate.sizeA != null || candidate.gtin) {
-          text = result.text
-          lu = candidate
+      const exploitable = (r: FrameReading) =>
+        r.modelTokens.length > 0 || r.sizeA != null || Boolean(r.gtin)
+      // Une gravure est une ligne unique au milieu d'un fond : cherchée comme
+      // une page entière, elle ne rend rien. On lit donc en mode ligne, puis
+      // en bloc, avant de retomber sur le découpage de page.
+      const variants = await ocrVariants(String(reader.result))
+      recherche: for (const mise of ['ligne', 'bloc', 'page'] as const) {
+        for (const variant of variants) {
+          const result = await recognize(variant, mise)
+          if (!result) continue
+          const candidate = readFrameText(result.text, brands)
+          if (!lu || exploitable(candidate)) {
+            text = result.text
+            lu = candidate
+          }
+          if (exploitable(candidate)) break recherche
         }
-        if (candidate.modelTokens.length || candidate.sizeA != null || candidate.gtin) break
       }
       if (!lu) return
       setScanText((text ?? '').replace(/\s+/g, ' ').trim())

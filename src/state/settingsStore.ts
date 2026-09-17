@@ -54,10 +54,22 @@ export const LENS_STEP_QUESTIONS: Record<LensStepId, string> = {
   option: 'Verre clair, photochromique ou teinté ?',
 }
 
+/**
+ * Ordre de vente par défaut : le type de verre, puis l'amincissement, puis
+ * les traitements.
+ *
+ * C'est l'ordre dans lequel un opticien conduit l'entretien — on établit
+ * d'abord ce que le porteur doit voir, puis l'épaisseur que sa correction
+ * impose, et seulement ensuite le confort. La gamme vient une fois la finesse
+ * arrêtée : elle ne se discute qu'à indice connu, sans quoi on compare des
+ * verres qui ne se fabriquent pas au même diamètre.
+ *
+ * L'ordre reste modifiable dans l'administration.
+ */
 export const DEFAULT_LENS_STEP_ORDER: LensStepId[] = [
   'famille',
-  'gamme',
   'indice',
+  'gamme',
   'traitement',
   'option',
 ]

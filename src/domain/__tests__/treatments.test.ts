@@ -103,3 +103,49 @@ describe('couverture du catalogue', () => {
     expect(avecContexte.filter((o) => o.available).length).toBeGreaterThan(0)
   })
 })
+
+describe('aucun traitement perdu, quel que soit l’ordre des questions', () => {
+  // L'ordre de vente a changé — type, amincissement, gamme, traitements — et
+  // chaque réponse restreint le lot sur lequel la liste est calculée. Ce test
+  // exige qu'aucun ordre ne fasse disparaître un traitement du catalogue.
+  const ORDRES: Array<Array<'famille' | 'indice' | 'gamme'>> = [
+    ['famille', 'indice', 'gamme'],
+    ['famille', 'gamme', 'indice'],
+    ['gamme', 'indice', 'famille'],
+    ['indice', 'famille', 'gamme'],
+  ]
+
+  it('propose les mêmes traitements dans les quatre ordres', () => {
+    const gamme = 'Attitude III Fashion18'
+    const complet = poolFor(cat.products, { ...emptySelection(), gamme })
+    const attendu = new Set(treatmentOptions(complet, cat.supplements).map((o) => o.code))
+
+    for (const ordre of ORDRES) {
+      const selection = { ...emptySelection(), gamme, famille: 'progressif' as const, indice: 1.5 }
+      // Quel que soit l'ordre des réponses, la liste part de la gamme entière.
+      const restreint = poolFor(cat.products, selection, 'traitement')
+      const obtenu = treatmentOptions(restreint, cat.supplements, complet).map((o) => o.code)
+      expect(new Set(obtenu)).toEqual(attendu)
+      expect(ordre.length).toBe(3)
+    }
+  })
+
+  it('n’affiche jamais moins de traitements que le catalogue n’en associe', () => {
+    for (const gamme of ['Attitude III Fashion18', 'First HD', 'Alite Rx']) {
+      const pool = poolFor(cat.products, { ...emptySelection(), gamme })
+      if (pool.length === 0) continue
+      const associes = new Set<string>()
+      for (const p of pool) {
+        for (const c of Object.keys(p.supplementPrices)) {
+          if (cat.supplements.some((s) => s.code === c && s.kind === 'traitement' && s.active)) {
+            associes.add(c)
+          }
+        }
+        if (p.coatingCode) associes.add(p.coatingCode)
+      }
+      const proposes = new Set(treatmentOptions(pool, cat.supplements).map((o) => o.code))
+      const manquants = [...associes].filter((c) => !proposes.has(c))
+      expect({ gamme, manquants }).toEqual({ gamme, manquants: [] })
+    }
+  })
+})

@@ -124,8 +124,9 @@ navigateur du téléphone.
 3. **Ses mesures** — écarts, hauteurs, galbe. Facultatif.
 4. **Sa monture** — recherche catalogue, saisie manuelle, import OMA/VCA.
    Facultatif.
-5. **Ses verres** — une question par écran : type de vision, gamme, finesse,
-   traitement, puis verre clair / photochromique / teinté. Les gammes portent
+5. **Ses verres** — une question par écran, dans l'ordre de l'entretien : type
+   de vision, amincissement, gamme, traitement antireflet, puis verre clair /
+   photochromique / teinté. Les gammes portent
    le nom du catalogue du laboratoire ; les déclinaisons deviennent les
    réponses aux questions suivantes. Sans addition à l'ordonnance, progressif
    et dégressif ne sont pas proposés — la correction est unifocale.
