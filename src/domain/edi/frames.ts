@@ -190,6 +190,16 @@ function detectDialect(lines: string[]): FrameDialect | null {
   return best
 }
 
+/** Retire du modèle le coloris que certains fournisseurs y recopient. */
+function stripColorFromModel(model?: string, colorCode?: string): string | undefined {
+  if (!model || !colorCode) return model
+  const trimmed = model.replace(
+    new RegExp(`[\\s-]*${colorCode.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\s*$`, 'i'),
+    '',
+  )
+  return trimmed.trim() || model
+}
+
 export function parseFrameCatalog(
   content: string,
   options: { fileName?: string } = {},
@@ -266,7 +276,12 @@ export function parseFrameCatalog(
     }
 
     const reference = text(at(f, dialect.reference))
-    const model = text(at(f, dialect.model))
+    const colorCode = text(at(f, dialect.colorCode))
+    // Tous les monturiers ne remplissent pas le champ modèle de la même façon :
+    // chez AFM, cent vingt et un modèles y portent aussi leur coloris
+    // (« PO.83 M.100 »). Laisser le coloris dans le modèle ferait correspondre
+    // n'importe quelle gravure portant ce coloris à ce modèle-là.
+    const model = stripColorFromModel(text(at(f, dialect.model)), colorCode)
     if (!reference && !model) {
       skippedLines++
       continue
@@ -286,7 +301,7 @@ export function parseFrameCatalog(
       model: model ?? reference ?? '',
       reference: reference ?? '',
       color: text(at(f, dialect.colorLabel)),
-      colorCode: text(at(f, dialect.colorCode)),
+      colorCode,
       size: sizeA != null ? String(sizeA) : undefined,
       a: sizeA,
       b: num(at(f, dialect.sizeB)),

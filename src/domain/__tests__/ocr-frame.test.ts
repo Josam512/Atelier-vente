@@ -125,7 +125,10 @@ describe('rapprochement avec le catalogue', () => {
     const reading = readFrameText('ANDY BROOK ADAM C08 47-23 145', ['Andy Brook'])
     expect(reading.colorCode).toBe('C08')
     expect(reading.modelTokens).toContain('ADAM')
-    expect(reading.modelTokens).not.toContain('C08')
+    // « C08 » reste candidat aux deux — modèle et coloris — mais c'est la
+    // référence exacte qui doit l'emporter, pas la monture qui partage ce
+    // coloris.
+    expect(reading.colorTokens).toContain('C08')
   })
 
   it('classe en tête le bon coloris quand le code porte une lettre de finition', () => {
@@ -133,7 +136,6 @@ describe('rapprochement avec le catalogue', () => {
     const catalogue = parseFrameCatalog(readFileSync(andy, 'utf8'), { fileName: 'andy.CM' }).frames
     const reading = readFrameText('ADRIAN C39B 49▫22 145', ['Andy Brook'])
     expect(reading.colorCode).toBe('C39B')
-    expect(reading.modelTokens).not.toContain('C39B')
     const [best] = matchFrames(reading, catalogue)
     expect(best.frame.model).toBe('ADRIAN')
     expect(best.frame.colorCode).toBe('C39B')
@@ -189,5 +191,102 @@ describe('catalogue AFM : modèle et coloris de même allure', () => {
     expect(best.frame.a).toBe(46)
     expect(best.reasons).toContain('Coloris')
     expect(best.reasons).toContain('Calibre')
+  })
+})
+
+describe('quelques éléments gravés suffisent à retrouver la ligne', () => {
+  let afm2: FrameRecord[]
+  beforeAll(() => {
+    const src = resolve(__dirname, '../../../samples/AFM_STD_FR.CM.txt')
+    afm2 = parseFrameCatalog(readFileSync(src, 'latin1'), { fileName: 'afm' }).frames
+  })
+
+  const lire = (gravure: string) =>
+    matchFrames(readFrameText(gravure, ['MARYLL', 'MARMILLON LUNETIER']), afm2)
+
+  it('retrouve le modèle sur « P8 4323 », sans point ni séparateur de cotes', () => {
+    // Le cas décrit par l'opticien : un numéro court et deux cotes accolées.
+    const [best] = lire('P8 4323')
+    expect(best.frame.model).toBe('P.8')
+    expect(best.frame.a).toBe(43)
+    expect(best.frame.dbl).toBe(23)
+  })
+
+  it('reprend les données de la ligne trouvée : coloris, hauteur, branche, tarif', () => {
+    const [best] = lire('P8 4323 M100')
+    expect(best.frame.colorCode).toBe('M.100')
+    expect(best.frame.color).toBe('noir')
+    expect(best.frame.b).toBe(38)
+    expect(best.frame.templeLength).toBe(145)
+    expect(best.frame.priceHt).toBe(70)
+    expect(best.score).toBe(100)
+  })
+
+  it('propose toutes les déclinaisons quand le coloris n’est pas lisible', () => {
+    // Un même modèle se décline : douze coloris pour P.8, trente-six pour
+    // DL.9. En montrer cinq reviendrait à cacher celui qu'a l'opticien.
+    const p8 = lire('P8 4323')
+    expect(p8.length).toBe(12)
+    expect(new Set(p8.map((m) => m.frame.model))).toEqual(new Set(['P.8']))
+    expect(new Set(p8.map((m) => m.frame.colorCode)).size).toBe(12)
+    expect(lire('DL9 4224').length).toBeGreaterThan(20)
+  })
+
+  it('classe le bon coloris en tête dès qu’il est gravé', () => {
+    const [best, second] = lire('P8 4323 M100')
+    expect(best.frame.colorCode).toBe('M.100')
+    expect(best.score).toBeGreaterThan(second.score)
+  })
+
+  it('accepte un modèle qui a l’allure d’un code coloris', () => {
+    // « DL9 » a exactement la forme d'un code coloris, et c'est un modèle.
+    const [best] = lire('DL9 4224')
+    expect(best.frame.model).toBe('DL.9')
+  })
+
+  it('ne coupe pas en cotes un nombre qui n’en est pas', () => {
+    // « 1234 » ne peut pas être 12-34 : ni calibre ni pont plausibles.
+    const r = readFrameText('MODELE 1234', ['MARYLL'])
+    expect(r.sizeA).toBeUndefined()
+    expect(r.bridge).toBeUndefined()
+    expect(r.modelTokens).toContain('1234')
+  })
+
+  it('ne retient pas le coloris d’un autre modèle à la place du bon', () => {
+    // « M.100 » est un coloris, « JM.100 » un modèle : la référence exacte
+    // « P.8 » doit passer devant l'inclusion.
+    const [best] = lire('P.8 43-23 M.100')
+    expect(best.frame.model).toBe('P.8')
+  })
+})
+
+describe('confusions de glyphes sur une gravure', () => {
+  let afm3: FrameRecord[]
+  beforeAll(() => {
+    const src = resolve(__dirname, '../../../samples/AFM_STD_FR.CM.txt')
+    afm3 = parseFrameCatalog(readFileSync(src, 'latin1'), { fileName: 'afm' }).frames
+  })
+  const lire = (g: string) => matchFrames(readFrameText(g, ['MARYLL', 'MARMILLON LUNETIER']), afm3)
+
+  it('retrouve P.8 même quand le 8 est lu « s » ou « B »', () => {
+    // Relevé sur une photo de branche : le moteur rend « P8 » « ps ».
+    for (const gravure of ['ps 4323', 'PB 4323']) {
+      const [best] = lire(gravure)
+      expect(best.frame.model).toBe('P.8')
+      expect(best.frame.a).toBe(43)
+    }
+  })
+
+  it('retrouve DL.9 quand le 9 est lu « G »', () => {
+    expect(lire('DLG 4224')[0].frame.model).toBe('DL.9')
+  })
+
+  it('ne préfère pas une référence approchée à une référence exacte', () => {
+    // « p5 » est un vrai modèle : il doit gagner sur le P.8 approché.
+    expect(lire('p5 4323')[0].frame.model).toBe('P.5')
+  })
+
+  it('n’accepte pas une ressemblance de longueur différente', () => {
+    expect(lire('PXYZ 4323').every((m) => m.frame.model !== 'P.8')).toBe(true)
   })
 })

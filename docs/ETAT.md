@@ -127,6 +127,19 @@
   reconstituées dans tous ces cas. Quand modèle et coloris ont la même allure
   — « P.53 » et « M.100 » chez AFM —, c'est le catalogue qui tranche, aucune
   expression régulière ne les séparant de façon fiable.
+- Quelques éléments gravés suffisent : « P8 4323 » retrouve la ligne P.8 en
+  43-23 et en reprend coloris, hauteur, longueur de branche et tarif. Les
+  cotes accolées sans séparateur sont séparées quand les deux moitiés sont un
+  calibre et un pont plausibles — « 1234 » reste donc une référence.
+- Un modèle peut porter un nom ou un numéro, et les plus courts — « P.8 »,
+  « DL.9 » — se gravent sans le point. Ils sont acceptés, et une référence
+  exacte l'emporte toujours sur une simple inclusion : le coloris « M.100 »
+  lu sur la branche ne fait plus correspondre le modèle « JM.100 ».
+- Un même modèle se décline en coloris, jusqu'à trente-six chez ce monturier.
+  Quand la gravure donne le modèle et la taille mais pas le coloris, toutes
+  les déclinaisons sont proposées, et l'écran le dit.
+- Champ modèle nettoyé du coloris que certains fournisseurs y recopient : chez
+  AFM, cent vingt et un modèles portaient leur coloris dans le nom.
 - Branche de monture : extraction marque, référence, coloris et cotes gravées,
   rapprochement avec le catalogue montures, report des côtes. Quand aucune
   référence ne correspond, la lecture brute est affichée poste par poste,
@@ -184,7 +197,7 @@
 - Export et restauration de la configuration magasin.
 - Code d'accès à l'administration, masquage global des marges.
 - Multi-magasin, médiathèque.
-- 260 tests automatisés.
+- 267 tests automatisés.
 
 ## Volontairement hors périmètre
 

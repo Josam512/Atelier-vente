@@ -108,6 +108,22 @@ export function StageMonture() {
 
 
   /**
+   * Toutes les propositions désignent-elles le même modèle dans la même
+   * taille ? C'est le cas courant : la gravure donne le modèle et les cotes,
+   * jamais le coloris, et le catalogue en décline jusqu'à trente-six.
+   */
+  const memeModele = useMemo(() => {
+    if (!matches || matches.length < 2) return false
+    const [first] = matches
+    return matches.every(
+      (m) =>
+        m.frame.model === first.frame.model &&
+        m.frame.a === first.frame.a &&
+        m.frame.dbl === first.frame.dbl,
+    )
+  }, [matches])
+
+  /**
    * Ce que la caméra a lu, quand aucune référence du catalogue ne sort.
    * Rien n'est affirmé : on rend la lecture brute, l'opticien décide.
    */
@@ -247,6 +263,13 @@ export function StageMonture() {
               {matches && (
                 <div className="mb-4">
                   <span className="eyebrow">Montures reconnues</span>
+                  {memeModele && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-300">
+                      Même modèle, même taille : il ne reste que le coloris à reconnaître. Les{' '}
+                      {matches.length} déclinaisons du catalogue sont listées — choisissez celle que
+                      vous avez en main.
+                    </p>
+                  )}
                   {scanText && (
                     <details className="mt-1.5">
                       <summary className="cursor-pointer text-2xs text-ink-500">

@@ -109,6 +109,20 @@ export function readFrameText(rawText: string, knownBrands: string[] = []): Fram
       withoutSizes = text.replace(pair[0], ' ')
       if (Number(pair[1]) >= 38 && Number(pair[1]) <= 70) reading.sizeA = Number(pair[1])
       if (Number(pair[2]) >= 10 && Number(pair[2]) <= 30) reading.bridge = Number(pair[2])
+    } else {
+      // Cotes accolées, sans le moindre séparateur : « 4323 » pour 43-23.
+      // C'est fréquent sur une gravure fine, où le carré ne ressort pas du
+      // tout. On ne coupe que si les deux moitiés sont un calibre et un pont
+      // plausibles ; « 1234 » reste donc une référence modèle.
+      const fused = text.match(/\b(\d{2})(\d{2})\b/)
+      if (fused && Number(fused[1]) >= 38 && Number(fused[1]) <= 70) {
+        if (Number(fused[2]) >= 10 && Number(fused[2]) <= 30) {
+          reading.sizeA = Number(fused[1])
+          reading.bridge = Number(fused[2])
+          // Le jeton reste candidat au modèle : un modèle purement numérique
+          // peut avoir la même allure, et c'est au catalogue de trancher.
+        }
+      }
     }
   }
 
@@ -148,11 +162,17 @@ export function readFrameText(rawText: string, knownBrands: string[] = []): Fram
     if (isColorCode(token)) {
       if (!reading.colorCode) reading.colorCode = token
       reading.colorTokens.push(token)
-      continue
+      // Pas de « continue » : « DL9 » a exactement l'allure d'un code coloris
+      // et c'est pourtant le modèle DL.9. Le jeton reste donc candidat aux
+      // deux, et c'est le catalogue qui tranche.
     }
     // Une référence modèle porte au moins une lettre, ou une suite d'au moins
     // quatre chiffres. Deux chiffres isolés sont une cote, pas un modèle.
-    if (!/^[A-Z0-9][A-Z0-9/.-]{2,}$/.test(token)) continue
+    //
+    // Les références les plus courtes de ce catalogue — « P.8 », « DL.9 » —
+    // se gravent souvent sans le point : « P8 ». Exiger trois caractères les
+    // écartait toutes, et la gravure ne trouvait alors aucun modèle.
+    if (!/^[A-Z0-9][A-Z0-9/.-]{1,}$/.test(token)) continue
     if (/[A-Z]/.test(token) || /\d{4,}/.test(token)) {
       reading.modelTokens.push(token)
       // Un jeton court à chiffres peut tout aussi bien désigner le coloris.
@@ -174,6 +194,50 @@ const normalizeRef = (s: string) => clean(s).replace(/[^A-Z0-9]/g, '')
 
 /** « PP53 » redevient « P53 » : le moteur redouble souvent un caractère gravé. */
 const collapseRepeats = (s: string) => s.replace(/(.)\1+/g, '$1')
+
+/**
+ * Glyphes que la reconnaissance confond sur une gravure.
+ *
+ * Une référence gravée est minuscule et en creux : le moteur rend « P.8 »
+ * « PS », « 0 » « O », « 1 » « I ». Convertir à l'aveugle serait pire — un
+ * modèle porte aussi bien des lettres que des chiffres. On compare donc à la
+ * référence du catalogue en tolérant ces seules confusions, et uniquement à
+ * longueur égale : tout le reste doit coïncider.
+ */
+const CONFUSABLE: string[][] = [
+  ['0', 'O', 'D', 'Q'],
+  ['1', 'I', 'L', 'T'],
+  ['2', 'Z'],
+  ['5', 'S'],
+  ['8', 'B', 'S'],
+  ['6', 'G'],
+  ['4', 'A'],
+  ['9', 'G', 'Q'],
+  ['M', 'N'],
+  ['U', 'V'],
+]
+
+function confusable(a: string, b: string): boolean {
+  if (a === b) return true
+  return CONFUSABLE.some((group) => group.includes(a) && group.includes(b))
+}
+
+/** Les deux références se ressemblent-elles, aux confusions de gravure près ? */
+function looksLikeSameRef(read: string, catalogue: string): boolean {
+  if (read.length !== catalogue.length) return false
+  let differences = 0
+  for (let i = 0; i < read.length; i += 1) {
+    if (read[i] === catalogue[i]) continue
+    if (!confusable(read[i], catalogue[i])) return false
+    differences += 1
+  }
+  // Une référence entièrement « confondue » ne prouve plus rien : on exige
+  // qu'au moins la moitié des caractères coïncident exactement.
+  return differences > 0 && differences * 2 <= read.length
+}
+
+/** Plafond des déclinaisons affichées quand seul le coloris reste à trancher. */
+const MAX_VARIANTS = 24
 
 /**
  * Confronte une lecture au catalogue montures.
@@ -209,18 +273,36 @@ export function matchFrames(
     // On confronte au seul champ modèle : la référence complète contient le
     // coloris, et ferait correspondre n'importe quelle monture du même coloris.
     const frameModel = normalizeRef(frame.model)
+    let modelScore = 0
+    let modelToken = ''
     for (const token of reading.modelTokens) {
       const key = normalizeRef(token)
+      if (key.length < 2) continue
       // Le moteur double volontiers une lettre sur une gravure : « P.53 » sort
       // « pP.53 ». On tolère donc le jeton dont les caractères répétés,
       // ramenés à un seul, redonnent la référence — mais rien de plus : accepter
       // tout jeton contenant la référence ferait correspondre « P.5 » à une
       // gravure « P.53 ».
-      if (key.length >= 3 && (frameModel.includes(key) || collapseRepeats(key) === frameModel)) {
-        score += 40
-        reasons.push(`Modèle « ${token} »`)
-        break
+      const exact = key === frameModel || collapseRepeats(key) === frameModel
+      const presque = !exact && looksLikeSameRef(key, frameModel)
+      // Une référence exacte vaut bien plus qu'une simple inclusion : sans
+      // cela, le coloris « M.100 » lu sur la branche faisait correspondre le
+      // modèle « JM.100 », et la vraie référence passait derrière.
+      const gained = exact
+        ? 50
+        : presque
+          ? 45
+          : frameModel.includes(key) && key.length >= 3
+            ? 30
+            : 0
+      if (gained > modelScore) {
+        modelScore = gained
+        modelToken = token
       }
+    }
+    if (modelScore > 0) {
+      score += modelScore
+      reasons.push(`Modèle « ${modelToken} »`)
     }
 
     if (reading.sizeA != null && frame.a === reading.sizeA) {
@@ -255,8 +337,24 @@ export function matchFrames(
   // mettait à égalité toutes les fiches dépassant cent points — la bonne
   // taille se retrouvait alors derrière une autre, au hasard de l'ordre du
   // catalogue. Le plafond ne sert qu'à l'affichage.
-  return results
-    .sort((a, b) => b.score - a.score || a.frame.reference.localeCompare(b.frame.reference))
-    .slice(0, limit)
-    .map((m) => ({ ...m, score: Math.min(100, m.score) }))
+  const sorted = results.sort(
+    (a, b) => b.score - a.score || a.frame.reference.localeCompare(b.frame.reference),
+  )
+
+  // Un modèle se décline en coloris — jusqu'à trente-six pour un seul chez ce
+  // monturier. Quand la gravure donne le modèle et la taille mais pas le
+  // coloris, toutes les déclinaisons sont également valables : en montrer cinq
+  // reviendrait à cacher la bonne. On les rend donc toutes, à l'opticien de
+  // reconnaître la couleur qu'il a en main.
+  const [best] = sorted
+  const memeModele = (m: FrameMatch) =>
+    best != null &&
+    m.frame.model === best.frame.model &&
+    m.frame.a === best.frame.a &&
+    m.frame.dbl === best.frame.dbl &&
+    m.score === best.score
+  const declinaisons = sorted.filter(memeModele).length
+  const retenus = declinaisons > limit ? Math.min(declinaisons, MAX_VARIANTS) : limit
+
+  return sorted.slice(0, retenus).map((m) => ({ ...m, score: Math.min(100, m.score) }))
 }
