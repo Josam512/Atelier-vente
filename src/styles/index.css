@@ -4,8 +4,8 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
-    --accent: #d4ac6a;
+    color-scheme: light;
+    --accent: #b98f4c;
   }
 
   * {
@@ -19,12 +19,12 @@
   }
 
   body {
-    @apply bg-ink-950 text-ivory font-sans antialiased;
+    @apply bg-ink-950 text-graphite font-sans antialiased;
     font-feature-settings: 'kern', 'liga', 'cv05';
   }
 
   ::selection {
-    background: rgba(212, 172, 106, 0.28);
+    background: rgba(212, 172, 106, 0.32);
   }
 
   /* Barres de defilement discretes : l'ecran est montre au client. */
@@ -36,13 +36,13 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(140, 148, 163, 0.25);
+    background: rgba(90, 96, 106, 0.22);
     border-radius: 999px;
     border: 3px solid transparent;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(140, 148, 163, 0.45);
+    background: rgba(90, 96, 106, 0.38);
     background-clip: content-box;
   }
 
@@ -66,7 +66,7 @@
 }
 
 @layer components {
-  /* ---------- Surface vente : sombre, editoriale ---------- */
+  /* ---------- Surface vente : claire, editoriale ---------- */
   .eyebrow {
     @apply text-2xs uppercase tracking-[0.22em] text-ink-300;
   }
@@ -82,19 +82,19 @@
   }
 
   .card-dark {
-    @apply rounded-xl2 border border-white/[0.07] bg-ink-850/80 backdrop-blur-sm;
+    @apply rounded-xl2 border border-line-soft bg-ink-900 shadow-lift;
   }
 
   .choice-card {
-    @apply relative flex flex-col overflow-hidden rounded-xl2 border border-white/[0.08]
-           bg-gradient-to-b from-ink-800/90 to-ink-850/90 p-5 text-left
+    @apply relative flex flex-col overflow-hidden rounded-xl2 border border-line
+           bg-gradient-to-b from-ink-950 to-ink-900 p-5 text-left
            transition-all duration-300 ease-swift
            hover:-translate-y-0.5 hover:border-brass-500/40 hover:shadow-liftLg
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-500/60;
   }
 
   .choice-card[data-selected='true'] {
-    @apply border-brass-500/70 bg-ink-800 shadow-glow;
+    @apply border-brass-600/70 bg-brass-500/[0.07] shadow-glow;
   }
 
   .choice-card::after {
@@ -107,12 +107,12 @@
   }
 
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04]
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-ink-850
            px-2.5 py-1 text-2xs uppercase tracking-[0.14em] text-ink-200;
   }
 
   .pill-brass {
-    @apply border-brass-500/40 bg-brass-500/10 text-brass-400;
+    @apply border-brass-600/45 bg-brass-500/12 text-brass-700;
   }
 
   .btn {
@@ -123,20 +123,20 @@
   }
 
   .btn-primary {
-    @apply btn bg-brass-500 text-ink-950 hover:bg-brass-400 focus-visible:ring-brass-500;
+    @apply btn bg-brass-600 text-ink-950 hover:bg-brass-700 focus-visible:ring-brass-600;
   }
 
   .btn-ghost {
-    @apply btn border border-white/12 bg-white/[0.03] text-ivory hover:border-white/25 hover:bg-white/[0.07]
-           focus-visible:ring-white/30;
+    @apply btn border border-line-strong bg-ink-950 text-graphite hover:border-brass-600/50 hover:bg-ink-850
+           focus-visible:ring-brass-600/40;
   }
 
   .btn-quiet {
-    @apply btn px-3 text-ink-300 hover:text-ivory focus-visible:ring-white/30;
+    @apply btn px-3 text-ink-300 hover:text-graphite focus-visible:ring-brass-600/40;
   }
 
   .field {
-    @apply w-full min-h-[44px] rounded-lg border border-white/10 bg-ink-900/80 px-3 py-2.5 text-base text-ivory sm:text-sm
+    @apply w-full min-h-[44px] rounded-lg border border-line-strong bg-ink-950 px-3 py-2.5 text-base text-graphite sm:text-sm
            placeholder:text-ink-400 transition-colors
            focus:border-brass-500/60 focus:outline-none focus:ring-1 focus:ring-brass-500/40;
   }
@@ -201,7 +201,7 @@
 
 @layer utilities {
   .grain {
-    background-image: radial-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-image: radial-gradient(rgba(20, 22, 26, 0.022) 1px, transparent 1px);
     background-size: 3px 3px;
   }
 

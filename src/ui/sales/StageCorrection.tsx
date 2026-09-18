@@ -62,7 +62,7 @@ function EyeRow({ eye }: { eye: 'od' | 'og' }) {
     <div className="grid grid-cols-2 items-end gap-2.5 sm:grid-cols-6 sm:gap-3">
       <div className="col-span-2 sm:col-span-1">
         <span className="eyebrow">{eye === 'od' ? 'Œil droit' : 'Œil gauche'}</span>
-        <div className="mt-1 font-display text-2xl text-ivory">{eye.toUpperCase()}</div>
+        <div className="mt-1 font-display text-2xl text-graphite">{eye.toUpperCase()}</div>
       </div>
       <div>
         <label className="field-label">Sphère</label>
@@ -263,7 +263,7 @@ export function StageCorrection() {
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
-        <h1 className="display-1 mt-3 text-ivory">Sa correction</h1>
+        <h1 className="display-1 mt-3 text-graphite">Sa correction</h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-300">
           Saisissez l’ordonnance, importez-la, ou passez cette étape. Une correction connue permet de
           choisir le bon indice et d’expliquer au client ce qui change vraiment pour lui.
@@ -339,7 +339,7 @@ export function StageCorrection() {
                     {/* Le texte reconnu est la seule façon de savoir si
                         l'échec vient de la photo ou de l'analyse : il
                         s'affiche donc directement, pas derrière un repli. */}
-                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs leading-relaxed text-ink-300">
+                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-850 p-2 text-2xs leading-relaxed text-ink-300">
                       {reading.rawText.trim() || '(aucun texte)'}
                     </pre>
                     <p className="mt-2 text-xs leading-relaxed text-ink-400">
@@ -362,7 +362,7 @@ export function StageCorrection() {
                         }
                         return (
                           <li key={eye} className="text-sm">
-                            <span className="num text-ivory">
+                            <span className="num text-graphite">
                               {eye.toUpperCase()} {fmt(entry.values.sphere)}
                               {entry.values.cylinder != null && ` (${fmt(entry.values.cylinder)})`}
                               {entry.values.axis != null && ` ${entry.values.axis}°`}
@@ -374,7 +374,7 @@ export function StageCorrection() {
                                 entry.confidence === 'haute'
                                   ? 'text-jade-500'
                                   : entry.confidence === 'moyenne'
-                                    ? 'text-brass-400'
+                                    ? 'text-brass-700'
                                     : 'text-rust-500',
                               )}
                             >
@@ -396,7 +396,7 @@ export function StageCorrection() {
                       <summary className="cursor-pointer text-2xs text-ink-500">
                         Voir le texte reconnu
                       </summary>
-                      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs text-ink-400">
+                      <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-ink-850 p-2 text-2xs text-ink-400">
                         {reading.rawText}
                       </pre>
                     </details>
@@ -419,7 +419,7 @@ export function StageCorrection() {
             )}
 
             {image && (
-              <div className="mt-4 overflow-hidden rounded-lg border border-white/10">
+              <div className="mt-4 overflow-hidden rounded-lg border border-line">
                 <img
                   src={image}
                   alt="Ordonnance"
@@ -445,8 +445,8 @@ export function StageCorrection() {
               className={cx(
                 'rounded-full border px-4 py-2 text-sm transition-colors',
                 mode === m.id
-                  ? 'border-brass-500/70 bg-brass-500/12 text-brass-400'
-                  : 'border-white/10 bg-white/[0.02] text-ink-300 hover:border-white/25 hover:text-ivory',
+                  ? 'border-brass-500/70 bg-brass-500/12 text-brass-700'
+                  : 'border-line bg-ink-900 text-ink-300 hover:border-brass-600/50 hover:text-graphite',
               )}
             >
               {m.label}
@@ -457,7 +457,7 @@ export function StageCorrection() {
 
         <div className="card-dark mt-6 space-y-6 p-5 sm:p-6">
           <EyeRow eye="od" />
-          <div className="h-px bg-white/6" />
+          <div className="h-px bg-ink-700" />
           <EyeRow eye="og" />
           <div className="flex flex-wrap gap-2 pt-1">
             <button type="button" className="btn-quiet" onClick={() => copyEye('od')}>
@@ -473,8 +473,8 @@ export function StageCorrection() {
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="card-dark p-4">
               <span className="eyebrow">Affichage magasin</span>
-              <p className="num mt-2 text-sm text-ivory">OD {fmtEye(prescription.od)}</p>
-              <p className="num text-sm text-ivory">OG {fmtEye(prescription.og)}</p>
+              <p className="num mt-2 text-sm text-graphite">OD {fmtEye(prescription.od)}</p>
+              <p className="num text-sm text-graphite">OG {fmtEye(prescription.og)}</p>
             </div>
             <div className="card-dark p-4">
               <span className="eyebrow">Écriture équivalente</span>

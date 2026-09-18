@@ -96,7 +96,7 @@ export function CameraCapture({ open, title, hint, guide, onCapture, onClose }: 
     <div className="fixed inset-0 z-50 flex flex-col bg-ink-950">
       <header className="flex items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
-          <h2 className="truncate font-display text-lg text-ivory">{title}</h2>
+          <h2 className="truncate font-display text-lg text-graphite">{title}</h2>
           {hint && <p className="truncate text-xs text-ink-300">{hint}</p>}
         </div>
         <button type="button" className="btn-quiet shrink-0 text-sm" onClick={onClose}>
@@ -143,7 +143,7 @@ export function CameraCapture({ open, title, hint, guide, onCapture, onClose }: 
           aria-label="Prendre la photo"
           disabled={!ready}
           onClick={shoot}
-          className="h-16 w-16 shrink-0 rounded-full border-4 border-ivory bg-brass-500 transition-transform active:scale-95 disabled:opacity-30"
+          className="h-16 w-16 shrink-0 rounded-full border-4 border-graphite bg-brass-500 transition-transform active:scale-95 disabled:opacity-30"
         />
         <span className="w-[76px]" />
         <input

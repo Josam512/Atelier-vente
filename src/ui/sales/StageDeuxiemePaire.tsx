@@ -105,7 +105,7 @@ export function StageDeuxiemePaire() {
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
-        <h1 className="display-1 mt-3 text-ivory">Une deuxième paire&nbsp;?</h1>
+        <h1 className="display-1 mt-3 text-graphite">Une deuxième paire&nbsp;?</h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-300">
           Une paire de secours, une paire solaire, une paire bureau. Les avantages ci-dessous sont
           ceux que vous avez paramétrés, évalués en direct sur ce devis.
@@ -124,13 +124,13 @@ export function StageDeuxiemePaire() {
                 'rounded-xl border px-5 py-4 transition-colors',
                 e.eligible
                   ? 'border-jade-500/35 bg-jade-500/[0.06]'
-                  : 'border-white/8 bg-white/[0.02]',
+                  : 'border-line bg-ink-900',
               )}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-display text-lg text-ivory">{e.rule.clientLabel}</span>
+                    <span className="font-display text-lg text-graphite">{e.rule.clientLabel}</span>
                     {e.eligible ? <Pill tone="jade">Acquise</Pill> : <Pill>Conditions à réunir</Pill>}
                   </div>
                   {e.rule.description && (
@@ -172,7 +172,7 @@ export function StageDeuxiemePaire() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    className={cx('btn-quiet', activeEquipment === 2 && 'text-brass-400')}
+                    className={cx('btn-quiet', activeEquipment === 2 && 'text-brass-700')}
                     onClick={() => setActiveEquipment(2)}
                   >
                     Modifier ses options
@@ -196,7 +196,7 @@ export function StageDeuxiemePaire() {
                     }}
                     className="choice-card min-h-[120px] p-5"
                   >
-                    <span className="font-display text-lg text-ivory">{SECOND_PAIR_LABELS[i]}</span>
+                    <span className="font-display text-lg text-graphite">{SECOND_PAIR_LABELS[i]}</span>
                     <span className="mt-1.5 text-xs leading-relaxed text-ink-300">
                       {SECOND_PAIR_PITCH[i]}
                     </span>
@@ -217,8 +217,8 @@ export function StageDeuxiemePaire() {
                         className={cx(
                           'rounded-full border px-3 py-1.5 text-xs transition-colors',
                           index === i
-                            ? 'border-brass-500/70 bg-brass-500/12 text-brass-400'
-                            : 'border-white/10 text-ink-300 hover:border-white/25 hover:text-ivory',
+                            ? 'border-brass-500/70 bg-brass-500/12 text-brass-700'
+                            : 'border-line text-ink-300 hover:border-brass-600/50 hover:text-graphite',
                         )}
                       >
                         {INDEX_LABELS[String(i)] ?? `Indice ${i}`}
@@ -252,7 +252,7 @@ export function StageDeuxiemePaire() {
                       className="choice-card flex-row items-center justify-between gap-3 p-4"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-sm text-ivory">{p.commercialName}</span>
+                        <span className="block truncate text-sm text-graphite">{p.commercialName}</span>
                         <span className="mt-1 flex gap-1.5">
                           <Pill>{TIER_LABELS[tierOf(p)]}</Pill>
                           {p.index && <Pill>Indice {p.index}</Pill>}

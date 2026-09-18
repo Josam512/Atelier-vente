@@ -204,7 +204,7 @@ export function StageMonture() {
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif · Équipement {activeEquipment}</span>
-        <h1 className="display-1 mt-3 text-ivory">Sa monture</h1>
+        <h1 className="display-1 mt-3 text-graphite">Sa monture</h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-300">
           Cherchez-la au catalogue, saisissez ses cotes, ou passez. Les cotes A, B et pont servent
           uniquement à estimer l’épaisseur.
@@ -275,7 +275,7 @@ export function StageMonture() {
                       <summary className="cursor-pointer text-2xs text-ink-500">
                         Voir le texte reconnu
                       </summary>
-                      <pre className="mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-ink-900/60 p-2 text-2xs text-ink-400">
+                      <pre className="mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-ink-850 p-2 text-2xs text-ink-400">
                         {scanText}
                       </pre>
                     </details>
@@ -291,10 +291,10 @@ export function StageMonture() {
                           {readParts.map((part) => (
                             <div
                               key={part.label}
-                              className="flex items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2"
+                              className="flex items-center justify-between gap-3 rounded-lg border border-line bg-ink-900 px-3 py-2"
                             >
                               <span className="eyebrow shrink-0">{part.label}</span>
-                              <span className="num truncate text-sm text-ivory">{part.value}</span>
+                              <span className="num truncate text-sm text-graphite">{part.value}</span>
                               {part.apply && (
                                 <button
                                   type="button"
@@ -321,10 +321,10 @@ export function StageMonture() {
                           key={m.frame.id}
                           type="button"
                           onClick={() => applyFrame(m.frame)}
-                          className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 text-left transition-colors hover:border-brass-500/40"
+                          className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-ink-900 px-3 py-2 text-left transition-colors hover:border-brass-500/40"
                         >
                           <span className="min-w-0">
-                            <span className="block truncate text-sm text-ivory">
+                            <span className="block truncate text-sm text-graphite">
                               {m.frame.brand} {m.frame.model}
                             </span>
                             <span className="block truncate text-2xs text-ink-400">
@@ -333,7 +333,7 @@ export function StageMonture() {
                             </span>
                           </span>
                           <span className="num shrink-0 text-right text-xs">
-                            <span className={m.score >= 70 ? 'text-jade-500' : 'text-brass-400'}>
+                            <span className={m.score >= 70 ? 'text-jade-500' : 'text-brass-700'}>
                               {m.score} %
                             </span>
                             <span className="block text-ink-400">
@@ -366,11 +366,11 @@ export function StageMonture() {
                     <button
                       key={f.id}
                       type="button"
-                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.02] px-3 py-2 text-left text-sm transition-colors hover:border-brass-500/40"
+                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-ink-900 px-3 py-2 text-left text-sm transition-colors hover:border-brass-500/40"
                       onClick={() => applyFrame(f)}
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-ivory">
+                        <span className="block truncate text-graphite">
                           {f.brand} {f.model}
                         </span>
                         <span className="block truncate text-xs text-ink-400">
@@ -439,8 +439,8 @@ export function StageMonture() {
                       className={cx(
                         'rounded-full border px-3 py-1.5 text-xs transition-colors',
                         (frame?.mount ?? 'aucun') === m
-                          ? 'border-brass-500/70 bg-brass-500/12 text-brass-400'
-                          : 'border-white/10 text-ink-300 hover:border-white/25 hover:text-ivory',
+                          ? 'border-brass-500/70 bg-brass-500/12 text-brass-700'
+                          : 'border-line text-ink-300 hover:border-brass-600/50 hover:text-graphite',
                       )}
                     >
                       {MOUNT_LABELS[m]}
@@ -466,7 +466,7 @@ export function StageMonture() {
           <div className="space-y-5">
             <div className="card-dark p-5">
               <span className="eyebrow">Forme du calibre</span>
-              <div className="mt-4 flex justify-center text-brass-400">
+              <div className="mt-4 flex justify-center text-brass-700">
                 <ShapePreview
                   points={shape?.right}
                   shape={frame?.genericShape}
@@ -493,8 +493,8 @@ export function StageMonture() {
                     className={cx(
                       'rounded-full border px-3 py-1 text-xs transition-colors',
                       frame?.genericShape === s.id && !shape
-                        ? 'border-brass-500/70 bg-brass-500/12 text-brass-400'
-                        : 'border-white/10 text-ink-300 hover:border-white/25 hover:text-ivory',
+                        ? 'border-brass-500/70 bg-brass-500/12 text-brass-700'
+                        : 'border-line text-ink-300 hover:border-brass-600/50 hover:text-graphite',
                     )}
                   >
                     {s.label}

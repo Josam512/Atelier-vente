@@ -99,9 +99,9 @@ export function StageOptions() {
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
-        <h1 className="display-1 mt-3 text-ivory">Confort et protection</h1>
+        <h1 className="display-1 mt-3 text-graphite">Confort et protection</h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-300">
-          Options réellement disponibles sur <span className="text-ivory">{product.commercialName || product.displayName}</span> chez
+          Options réellement disponibles sur <span className="text-graphite">{product.commercialName || product.displayName}</span> chez
           ce laboratoire. Les combinaisons impossibles disparaissent automatiquement.
         </p>
 
@@ -129,7 +129,7 @@ export function StageOptions() {
           <section key={group.kind} className="mt-10">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <div>
-                <h2 className="display-2 text-ivory">{group.title}</h2>
+                <h2 className="display-2 text-graphite">{group.title}</h2>
                 <p className="mt-1 text-sm text-ink-400">{group.blurb}</p>
               </div>
               <span className="num text-2xs text-ink-500">{group.items.length} option(s)</span>
@@ -147,7 +147,7 @@ export function StageOptions() {
                     className="choice-card flex-row items-center justify-between gap-3 p-4"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate text-sm text-ivory">{s.label}</span>
+                      <span className="block truncate text-sm text-graphite">{s.label}</span>
                       <span className="mt-1 flex flex-wrap gap-1">
                         {s.photochromic && <Pill>Teinte variable</Pill>}
                         {s.polarized && <Pill>Polarisant</Pill>}
@@ -160,7 +160,7 @@ export function StageOptions() {
                       {price === 0 ? (
                         <span className="text-jade-500">Inclus</span>
                       ) : (
-                        <span className="text-brass-400">{formatMoney(price)}</span>
+                        <span className="text-brass-700">{formatMoney(price)}</span>
                       )}
                     </span>
                   </button>

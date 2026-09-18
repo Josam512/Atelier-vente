@@ -96,10 +96,10 @@ function Choice({
           <Pill tone="brass">{badge}</Pill>
         </span>
       )}
-      <span className="font-display text-lg leading-snug text-ivory">{title}</span>
+      <span className="font-display text-lg leading-snug text-graphite">{title}</span>
       {detail && <span className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-ink-300">{detail}</span>}
       <span className="mt-auto flex flex-wrap items-baseline gap-2 pt-4">
-        {price && <span className="num text-base text-brass-400">{price}</span>}
+        {price && <span className="num text-base text-brass-700">{price}</span>}
         {meta && <span className="num text-2xs text-ink-500">{meta}</span>}
       </span>
     </button>
@@ -335,7 +335,7 @@ export function StageVerres() {
               Équipement {activeEquipment} · étape {Math.min(stepIndex + 1, stepOrder.length)} sur{' '}
               {stepOrder.length}
             </span>
-            <h1 className="display-1 mt-3 text-ivory">
+            <h1 className="display-1 mt-3 text-graphite">
               {step ? LENS_STEP_QUESTIONS[step] : 'Verre retenu'}
             </h1>
           </div>
@@ -364,9 +364,9 @@ export function StageVerres() {
                 key={entry.id}
                 type="button"
                 onClick={() => setStepIndex(i)}
-                className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-2xs text-ink-300 transition-colors hover:border-brass-500/40 hover:text-ivory"
+                className="rounded-full border border-line bg-ink-850 px-3 py-1 text-2xs text-ink-300 transition-colors hover:border-brass-500/40 hover:text-graphite"
               >
-                {LENS_STEP_LABELS[entry.id]} · <span className="text-ivory">{entry.label}</span>
+                {LENS_STEP_LABELS[entry.id]} · <span className="text-graphite">{entry.label}</span>
               </button>
             ))}
             <button type="button" className="btn-quiet px-2 text-2xs" onClick={restart}>
@@ -411,8 +411,8 @@ export function StageVerres() {
                         <Pill tone="brass">Conseillé</Pill>
                       </span>
                     )}
-                    <span className="mb-3 text-2xl text-brass-400">{FAMILY_ICONS[f]}</span>
-                    <span className="font-display text-lg text-ivory">{SALES_FAMILY_LABELS[f]}</span>
+                    <span className="mb-3 text-2xl text-brass-700">{FAMILY_ICONS[f]}</span>
+                    <span className="font-display text-lg text-graphite">{SALES_FAMILY_LABELS[f]}</span>
                     <span className="mt-1.5 text-xs leading-relaxed text-ink-300">
                       {blocked ? 'Sans addition à l’ordonnance, la correction est unifocale.' : FAMILY_PITCH[f]}
                     </span>
@@ -592,7 +592,7 @@ export function StageVerres() {
                   >
                     <span className="min-w-0">
                       {/* Le nom du catalogue, jamais un libellé reconstruit. */}
-                      <span className="block font-display text-base text-ivory">{p.commercialName}</span>
+                      <span className="block font-display text-base text-graphite">{p.commercialName}</span>
                       {p.description && (
                         <span className="mt-1 line-clamp-2 block text-xs text-ink-400">{p.description}</span>
                       )}
@@ -602,7 +602,7 @@ export function StageVerres() {
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="num block text-lg text-brass-400">{formatMoney(priceOf(p))}</span>
+                      <span className="num block text-lg text-brass-700">{formatMoney(priceOf(p))}</span>
                       <span className="text-2xs text-ink-400">la paire</span>
                     </span>
                   </button>

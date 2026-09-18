@@ -2,8 +2,12 @@ import type { Config } from 'tailwindcss'
 
 /**
  * Deux surfaces, un seul systeme :
- *  - "canvas"  : le mode vente montre au client. Sombre, cinematographique, laiton.
+ *  - "canvas"  : le mode vente montre au client. Clair, papier, laiton.
  *  - "console" : l'administration. Clair, dense, neutre.
+ *
+ * La rampe `ink` va de la surface au texte : 950 est la page, 100 l'encre la
+ * plus dense. Les composants n'ont donc pas eu a changer de classe quand la
+ * surface est passee du sombre au clair — seules les valeurs ont bouge.
  */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -11,22 +15,32 @@ export default {
     extend: {
       colors: {
         ink: {
-          950: '#08090B',
-          900: '#0B0C0E',
-          850: '#111317',
-          800: '#16191E',
-          700: '#1E222A',
-          600: '#282D37',
-          500: '#39404D',
-          400: '#5A6373',
-          300: '#8C94A3',
-          200: '#BFC5D0',
-          100: '#E4E7EC',
+          // Surfaces, de la page au bloc le plus marque.
+          950: '#FFFFFF',
+          900: '#FBFAF8',
+          850: '#F6F5F2',
+          800: '#F1EFEB',
+          700: '#E9E6E1',
+          // Traits et separateurs.
+          600: '#DCD8D1',
+          500: '#8A8F98',
+          // Textes, du plus discret au plus dense.
+          400: '#6E747E',
+          300: '#565C66',
+          200: '#343942',
+          100: '#22262D',
         },
-        ivory: {
-          DEFAULT: '#F6F3EE',
-          soft: '#EDE8E0',
-          dim: '#D8D2C8',
+        /** Encre principale : les titres et le corps de texte. */
+        graphite: {
+          DEFAULT: '#14161A',
+          soft: '#2A2D33',
+          dim: '#4A4E56',
+        },
+        /** Filets : plus lisibles qu'un blanc transparent sur fond clair. */
+        line: {
+          DEFAULT: '#E4E0D9',
+          soft: '#EFECE6',
+          strong: '#D3CEC5',
         },
         brass: {
           400: '#E8C88A',
@@ -72,9 +86,9 @@ export default {
       },
       borderRadius: { xl2: '1.25rem', xl3: '1.75rem' },
       boxShadow: {
-        lift: '0 1px 2px rgba(8,9,11,.06), 0 8px 24px -12px rgba(8,9,11,.24)',
-        liftLg: '0 2px 4px rgba(8,9,11,.08), 0 24px 60px -24px rgba(8,9,11,.45)',
-        glow: '0 0 0 1px rgba(212,172,106,.35), 0 18px 50px -20px rgba(212,172,106,.35)',
+        lift: '0 1px 2px rgba(20,22,26,.05), 0 8px 24px -14px rgba(20,22,26,.18)',
+        liftLg: '0 2px 6px rgba(20,22,26,.07), 0 24px 50px -26px rgba(20,22,26,.26)',
+        glow: '0 0 0 1px rgba(185,143,76,.45), 0 16px 40px -22px rgba(185,143,76,.40)',
       },
       transitionTimingFunction: { swift: 'cubic-bezier(.22,.61,.36,1)' },
       keyframes: {

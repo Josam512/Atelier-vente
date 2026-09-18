@@ -21,7 +21,7 @@ export function StageAccueil() {
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-16">
       <div className="stack-fade">
         <span className="eyebrow">Nouveau dossier</span>
-        <h1 className="display-1 mt-3 max-w-2xl text-ivory">
+        <h1 className="display-1 mt-3 max-w-2xl text-graphite">
           Faisons connaissance avant de parler verres.
         </h1>
         <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-300">
@@ -89,12 +89,12 @@ export function StageAccueil() {
                   <span
                     className={cx(
                       'text-xl transition-colors',
-                      selected ? 'text-brass-400' : 'text-ink-400',
+                      selected ? 'text-brass-700' : 'text-ink-400',
                     )}
                   >
                     {need.icon}
                   </span>
-                  <span className="text-sm leading-snug text-ivory">{need.label}</span>
+                  <span className="text-sm leading-snug text-graphite">{need.label}</span>
                 </button>
               )
             })}

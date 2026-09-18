@@ -192,6 +192,14 @@
 - Repli automatique quand les Web Workers sont indisponibles : l'analyse EDI
   se fait alors sur le fil principal.
 
+**Apparence**
+- Surface claire : fond blanc, encre noire, laiton assombri pour rester
+  lisible sur du papier. La rampe `ink` va de la page (950) à l'encre la plus
+  dense (100), si bien que les composants n'ont pas changé de classe — seules
+  les valeurs ont bougé.
+- Les filets ne sont plus des blancs transparents, invisibles sur fond clair,
+  mais un jeu de gris dédié.
+
 **Système**
 - Réimport sans perte du paramétrage, avec compteur de réglages préservés.
 - Export et restauration de la configuration magasin.

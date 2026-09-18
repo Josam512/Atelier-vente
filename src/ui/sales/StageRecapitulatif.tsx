@@ -46,7 +46,7 @@ export function StageRecapitulatif() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="eyebrow">Récapitulatif</span>
-            <h1 className="display-1 mt-3 text-ivory">
+            <h1 className="display-1 mt-3 text-graphite">
               {[client.firstName, client.lastName].filter(Boolean).join(' ') || 'Votre équipement'}
             </h1>
           </div>
@@ -58,8 +58,8 @@ export function StageRecapitulatif() {
         {isRxFilled(prescription) && !clientView && (
           <div className="card-dark mt-6 p-5">
             <span className="eyebrow">Correction retenue</span>
-            <p className="num mt-2 text-sm text-ivory">OD {fmtEye(prescription.od)}</p>
-            <p className="num text-sm text-ivory">OG {fmtEye(prescription.og)}</p>
+            <p className="num mt-2 text-sm text-graphite">OD {fmtEye(prescription.od)}</p>
+            <p className="num text-sm text-graphite">OG {fmtEye(prescription.og)}</p>
           </div>
         )}
 
@@ -72,14 +72,14 @@ export function StageRecapitulatif() {
             const subtotal = lines.reduce((s, l) => s + (l.totalTtc ?? 0), 0)
             return (
               <section key={rank} className="card-dark mt-6 overflow-hidden">
-                <header className="flex flex-wrap items-baseline justify-between gap-3 border-b border-white/6 px-5 py-4">
+                <header className="flex flex-wrap items-baseline justify-between gap-3 border-b border-line-soft px-5 py-4">
                   <div>
                     <span className="eyebrow">{equipment?.label ?? `Équipement ${rank}`}</span>
                     {product && (
                       <>
                         {/* Le nom du catalogue en tete ; la lecture en clair,
                             deduite, ne vient qu'en dessous. */}
-                        <h2 className="display-2 mt-1 text-ivory">
+                        <h2 className="display-2 mt-1 text-graphite">
                           {product.commercialName || product.displayName}
                         </h2>
                         {product.commercialName && (
@@ -88,20 +88,20 @@ export function StageRecapitulatif() {
                       </>
                     )}
                   </div>
-                  <span className="num text-xl text-brass-400">{formatMoney(subtotal)}</span>
+                  <span className="num text-xl text-brass-700">{formatMoney(subtotal)}</span>
                 </header>
 
                 {product?.description && !clientView && (
-                  <p className="border-b border-white/6 px-5 py-3 text-xs leading-relaxed text-ink-400">
+                  <p className="border-b border-line-soft px-5 py-3 text-xs leading-relaxed text-ink-400">
                     {product.description}
                   </p>
                 )}
 
-                <ul className="divide-y divide-white/5">
+                <ul className="divide-y divide-line-soft">
                   {lines.map((l) => (
                     <li key={l.id} className="flex items-center justify-between gap-4 px-5 py-3">
                       <span className="min-w-0">
-                        <span className="block truncate text-sm text-ivory">{l.label}</span>
+                        <span className="block truncate text-sm text-graphite">{l.label}</span>
                         {l.automatic && l.detail && !clientView && (
                           <span className="block truncate text-2xs text-ink-500">{l.detail}</span>
                         )}
@@ -118,7 +118,7 @@ export function StageRecapitulatif() {
                         ) : l.totalTtc === 0 ? (
                           <span className="text-jade-500">Inclus</span>
                         ) : (
-                          <span className="text-ivory">{formatMoney(l.totalTtc)}</span>
+                          <span className="text-graphite">{formatMoney(l.totalTtc)}</span>
                         )}
                         {showBackOffice && l.unitCostHt != null && (
                           <span className="block text-2xs text-ink-500">
@@ -140,7 +140,7 @@ export function StageRecapitulatif() {
               {priced.offers.applied.flatMap((e) =>
                 e.applied.map((a) => (
                   <li key={`${e.rule.id}-${a.label}`} className="flex items-center justify-between gap-4">
-                    <span className="text-sm text-ivory">
+                    <span className="text-sm text-graphite">
                       {e.rule.clientLabel} · {a.label}
                     </span>
                     <span className="num text-sm text-jade-500">−{formatMoney(a.discountTtc)}</span>
@@ -155,7 +155,7 @@ export function StageRecapitulatif() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="eyebrow">Total à régler</span>
-              <div className="num mt-1 font-display text-4xl text-ivory">
+              <div className="num mt-1 font-display text-4xl text-graphite">
                 {formatMoney(priced.totals.netTtc)}
               </div>
               {priced.totals.offersDiscountTtc > 0 && (

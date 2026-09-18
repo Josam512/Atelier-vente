@@ -82,7 +82,7 @@ function PinGate({ onUnlock }: { onUnlock: () => void }) {
         }}
       >
         <span className="eyebrow">Espace protégé</span>
-        <h1 className="display-2 mt-2 text-ivory">Administration</h1>
+        <h1 className="display-2 mt-2 text-graphite">Administration</h1>
         <p className="mt-2 text-sm text-ink-300">
           Prix d’achat, remises et marges ne sont jamais visibles depuis le mode vente.
         </p>
@@ -121,7 +121,7 @@ export function AdminShell({ onClose }: { onClose: () => void }) {
     <div className="console flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-console-line bg-white lg:flex">
         <div className="flex items-center gap-2.5 px-4 py-4">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink-900 font-display text-base text-brass-400">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink-900 font-display text-base text-brass-700">
             A
           </span>
           <div>

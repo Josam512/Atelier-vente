@@ -36,7 +36,7 @@ export function StageMesures() {
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-14">
       <div className="stack-fade">
         <span className="eyebrow">Facultatif</span>
-        <h1 className="display-1 mt-3 text-ivory">Ses mesures</h1>
+        <h1 className="display-1 mt-3 text-graphite">Ses mesures</h1>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-300">
           Renseignées, elles affinent l’estimation d’épaisseur. Laissées vides, la vente se poursuit
           normalement.

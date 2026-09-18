@@ -84,7 +84,7 @@ function Preview() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink-950 px-6">
         <div className="text-center">
-          <span className="mx-auto flex h-12 w-12 animate-pulse items-center justify-center rounded-xl bg-brass-500 font-display text-xl text-ink-950">
+          <span className="mx-auto flex h-12 w-12 animate-pulse items-center justify-center rounded-xl bg-brass-600 font-display text-xl text-ink-950">
             A
           </span>
           <p className="mt-4 text-sm text-ink-300">{message}</p>
@@ -98,7 +98,7 @@ function Preview() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink-950 px-6 text-center">
         <div className="max-w-md">
-          <h1 className="display-2 text-ivory">Catalogue non chargé</h1>
+          <h1 className="display-2 text-graphite">Catalogue non chargé</h1>
           <p className="mt-3 text-sm leading-relaxed text-ink-300">{message}</p>
           <p className="mt-3 text-xs text-ink-400">
             L’application reste utilisable : importez un catalogue depuis l’administration.

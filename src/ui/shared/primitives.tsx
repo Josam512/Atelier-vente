@@ -141,10 +141,10 @@ export function Toggle({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-4 rounded-lg border border-white/8 bg-white/[0.02] px-4 py-3 text-left transition-colors hover:border-white/16"
+      className="flex w-full items-center justify-between gap-4 rounded-lg border border-line bg-ink-900 px-4 py-3 text-left transition-colors hover:border-line-strong"
     >
       <span className="min-w-0">
-        <span className="block text-sm text-ivory">{label}</span>
+        <span className="block text-sm text-graphite">{label}</span>
         {hint && <span className="mt-0.5 block text-xs leading-relaxed text-ink-300">{hint}</span>}
       </span>
       <span
@@ -155,7 +155,7 @@ export function Toggle({
       >
         <span
           className={cx(
-            'absolute top-0.5 h-5 w-5 rounded-full bg-ivory transition-transform duration-200 ease-swift',
+            'absolute top-0.5 h-5 w-5 rounded-full bg-graphite transition-transform duration-200 ease-swift',
             checked ? 'translate-x-[22px]' : 'translate-x-0.5',
           )}
         />
@@ -176,9 +176,9 @@ export function EmptyState({
   icon?: string
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl2 border border-dashed border-white/10 px-8 py-14 text-center">
+    <div className="flex flex-col items-center justify-center rounded-xl2 border border-dashed border-line px-8 py-14 text-center">
       <span className="mb-4 text-3xl text-ink-500">{icon}</span>
-      <h3 className="display-2 mb-2 text-ivory">{title}</h3>
+      <h3 className="display-2 mb-2 text-graphite">{title}</h3>
       <p className="max-w-md text-sm leading-relaxed text-ink-300">{message}</p>
       {action && <div className="mt-6">{action}</div>}
     </div>
@@ -197,12 +197,12 @@ export function Metric({
   tone?: 'neutre' | 'positif' | 'alerte'
 }) {
   const tones = {
-    neutre: 'text-ivory',
+    neutre: 'text-graphite',
     positif: 'text-jade-500',
     alerte: 'text-rust-500',
   }
   return (
-    <div className="rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3">
+    <div className="rounded-xl border border-line bg-ink-900 px-4 py-3">
       <div className="eyebrow mb-1.5">{label}</div>
       <div className={cx('num text-xl font-medium', tones[tone])}>{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-400">{hint}</div>}
@@ -213,7 +213,7 @@ export function Metric({
 export function ProgressBar({ value, max = 100 }: { value: number; max?: number }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100))
   return (
-    <div className="h-1 w-full overflow-hidden rounded-full bg-white/8">
+    <div className="h-1 w-full overflow-hidden rounded-full bg-ink-800">
       <div
         className="h-full rounded-full bg-brass-500 transition-[width] duration-300 ease-swift"
         style={{ width: `${pct}%` }}
@@ -233,13 +233,13 @@ export function Notice({
   children: ReactNode
 }) {
   const tones = {
-    info: 'border-white/10 bg-white/[0.03] text-ink-200',
-    warn: 'border-rust-500/30 bg-rust-500/[0.07] text-ivory',
-    ok: 'border-jade-500/30 bg-jade-500/[0.07] text-ivory',
+    info: 'border-line bg-ink-850 text-ink-200',
+    warn: 'border-rust-500/30 bg-rust-500/[0.07] text-graphite',
+    ok: 'border-jade-500/30 bg-jade-500/[0.07] text-graphite',
   }
   return (
     <div className={cx('rounded-xl border px-4 py-3 text-sm leading-relaxed', tones[tone])}>
-      {title && <div className="mb-1 font-medium text-ivory">{title}</div>}
+      {title && <div className="mb-1 font-medium text-graphite">{title}</div>}
       {children}
     </div>
   )

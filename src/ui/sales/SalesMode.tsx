@@ -68,7 +68,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
     <div className="flex min-h-screen flex-col bg-ink-950 grain">
       <header
         className={cx(
-          'sticky top-0 z-30 border-b border-white/6 bg-ink-950 transition-all',
+          'sticky top-0 z-30 border-b border-line-soft bg-ink-950 transition-all',
           clientView && 'border-transparent',
         )}
       >
@@ -82,7 +82,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
               A
             </span>
             <span className="hidden sm:block">
-              <span className="block font-display text-sm leading-tight text-ivory">Atelier Verre</span>
+              <span className="block font-display text-sm leading-tight text-graphite">Atelier Verre</span>
               <span className="block text-2xs text-ink-400">{store?.name ?? 'Magasin'}</span>
             </span>
           </button>
@@ -97,9 +97,9 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
                   className={cx(
                     'whitespace-nowrap rounded-full px-3 py-1.5 text-xs transition-colors',
                     stage === s.id
-                      ? 'bg-white/8 text-ivory'
+                      ? 'bg-ink-800 text-graphite'
                       : i < currentIndex
-                        ? 'text-ink-300 hover:text-ivory'
+                        ? 'text-ink-300 hover:text-graphite'
                         : 'text-ink-500 hover:text-ink-200',
                   )}
                 >
@@ -116,7 +116,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
               <span className="hidden max-w-[160px] truncate text-xs text-ink-300 xl:block">{clientName}</span>
             )}
             {priced.totals.netTtc > 0 && (
-              <span className="num rounded-full border border-brass-500/30 bg-brass-500/10 px-3 py-1 text-sm text-brass-400">
+              <span className="num rounded-full border border-brass-500/30 bg-brass-500/10 px-3 py-1 text-sm text-brass-700">
                 {formatMoney(priced.totals.netTtc)}
               </span>
             )}
@@ -146,13 +146,13 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
             <span className="num shrink-0 text-ink-500">
               {currentIndex + 1}/{stages.length}
             </span>
-            <span className="truncate text-ivory">{stages[currentIndex]?.label}</span>
+            <span className="truncate text-graphite">{stages[currentIndex]?.label}</span>
             {clientName && <span className="ml-auto shrink-0 truncate text-ink-500">{clientName}</span>}
           </div>
         )}
 
         {!clientView && (
-          <div className="h-px w-full bg-white/5">
+          <div className="h-px w-full bg-ink-700">
             <div
               className="h-px bg-brass-500 transition-[width] duration-500 ease-swift"
               style={{ width: `${((currentIndex + 1) / stages.length) * 100}%` }}
@@ -162,7 +162,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
       </header>
 
       {!clientView && equipments.length > 1 && (
-        <div className="border-b border-white/6 bg-ink-900/60">
+        <div className="border-b border-line-soft bg-ink-900">
           <div className="mx-auto flex w-full max-w-7xl items-center gap-2 px-6 py-2">
             <span className="eyebrow">Équipement en cours</span>
             {equipments.map((e) => (
@@ -173,8 +173,8 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
                 className={cx(
                   'rounded-full px-3 py-1 text-xs transition-colors',
                   activeEquipment === e.rank
-                    ? 'bg-brass-500/15 text-brass-400'
-                    : 'text-ink-400 hover:text-ivory',
+                    ? 'bg-brass-500/15 text-brass-700'
+                    : 'text-ink-400 hover:text-graphite',
                 )}
               >
                 {e.label}
@@ -192,7 +192,7 @@ export function SalesMode({ onOpenAdmin }: { onOpenAdmin: () => void }) {
 
       {!clientView && (
         <footer
-          className="sticky bottom-0 z-20 border-t border-white/6 bg-ink-950/90 px-4 py-3 backdrop-blur sm:px-6"
+          className="sticky bottom-0 z-20 border-t border-line-soft bg-ink-950 px-4 py-3 backdrop-blur sm:px-6"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3">

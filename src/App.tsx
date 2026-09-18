@@ -38,7 +38,7 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink-950 px-6 text-center">
         <div className="max-w-md">
-          <h1 className="display-2 text-ivory">Base locale inaccessible</h1>
+          <h1 className="display-2 text-graphite">Base locale inaccessible</h1>
           <p className="mt-3 text-sm leading-relaxed text-ink-300">{error}</p>
           <p className="mt-3 text-xs text-ink-400">
             L’application stocke les catalogues dans la base du navigateur. Vérifiez que le mode de
@@ -65,7 +65,7 @@ export default function App() {
   return (
     <>
       {ephemeral && (
-        <div className="bg-brass-500/12 px-4 py-1.5 text-center text-2xs text-brass-400">
+        <div className="bg-brass-500/12 px-4 py-1.5 text-center text-2xs text-brass-700">
           Stockage local indisponible dans ce contexte : tout fonctionne, mais rien ne sera conservé
           après la fermeture de l’onglet.
         </div>
