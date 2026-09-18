@@ -295,6 +295,35 @@ export function optionOptions(products: LensProduct[]): Array<DimensionOption<Le
 }
 
 /**
+ * Réponse enregistrée, réponses suivantes effacées.
+ *
+ * Les remises à zéro étaient écrites à la main — « on choisit la gamme, donc
+ * on efface l'indice » — ce qui supposait un ordre figé. L'ordre des questions
+ * étant réglable, répondre à la gamme effaçait l'amincissement déjà choisi dès
+ * que celui-ci passait en premier. On se fie donc à l'ordre réellement
+ * configuré : seules les questions situées en aval sont remises à zéro.
+ */
+export function applyAnswer(
+  selection: LensSelection,
+  id: LensDimension,
+  patch: Partial<LensSelection>,
+  order: LensDimension[],
+): LensSelection {
+  const next: LensSelection = { ...selection, ...patch }
+  const position = order.indexOf(id)
+  if (position < 0) return next
+  for (const aval of order.slice(position + 1)) {
+    if (aval === 'traitement') {
+      next.traitement = null
+      next.supplement = null
+    } else {
+      next[aval] = null as never
+    }
+  }
+  return next
+}
+
+/**
  * Références retenues, la moins chère d'abord.
  * Une sélection complète en laisse en général une poignée.
  */

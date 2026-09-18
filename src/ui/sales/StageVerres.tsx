@@ -20,6 +20,7 @@ import {
   type SalesFamily,
 } from '@/domain/classify'
 import {
+  applyAnswer,
   coatingOptions,
   treatmentOptions,
   type TreatmentOption,
@@ -126,6 +127,12 @@ export function StageVerres() {
   const [labId, setLabId] = useState<string>(() => labs[0]?.id ?? '')
   const [selection, setSelection] = useState<LensSelection>(emptySelection)
   const [stepIndex, setStepIndex] = useState(0)
+  /**
+   * Questions écartées faute d'alternative. Elles ne sont ni posées, ni
+   * rappelées dans le fil : afficher « Amincissement · — » laisse croire à une
+   * réponse manquante alors que le catalogue n'en proposait aucune.
+   */
+  const [skipped, setSkipped] = useState<Set<LensStepId>>(() => new Set())
 
   // Une question chasse l'autre : on remonte sur la question, sinon le client
   // arrive au milieu de la liste precedente sans voir ce qu'on lui demande.
@@ -284,12 +291,80 @@ export function StageVerres() {
     if (!same) setSupplements(wanted)
   }, [selection.supplement, currentSupplements, treatmentCodes, setSupplements])
 
-  const answer = (patch: Partial<LensSelection>) => {
-    setSelection((current) => ({ ...current, ...patch }))
+  /**
+   * Réponses possibles à la question posée, dans l'ordre d'affichage.
+   * Sert à sauter une question qui n'en est pas une.
+   */
+  const answersFor = (id: LensStepId): Array<Partial<LensSelection>> => {
+    switch (id) {
+      case 'famille':
+        return (Object.keys(SALES_FAMILY_LABELS) as SalesFamily[])
+          .filter((f) => !blockedFamilies.has(f) && pool.some((p) => familyOf(p) === f))
+          .map((f) => ({ famille: f, gamme: null, indice: null, traitement: null, supplement: null, option: null }))
+      case 'gamme':
+        return gammeOptions(pool).map((o) => ({ gamme: o.value, indice: null, traitement: null, supplement: null, option: null }))
+      case 'indice':
+        return indexOptions(pool).map((o) => ({ indice: o.value, traitement: null, supplement: null, option: null }))
+      case 'traitement':
+        return treatments
+          .filter((t) => t.available)
+          .map((t) => ({
+            traitement: t.origin === 'integre' ? t.code : null,
+            supplement: t.origin === 'supplement' ? t.code : null,
+            option: null,
+          }))
+      case 'option':
+        return optionOptions(pool).map((o) => ({ option: o.value }))
+    }
+  }
+
+  /**
+   * Une question sans alternative n'en est pas une.
+   *
+   * Un écran qui ne propose qu'un seul choix — « Verre clair », faute d'autre
+   * nature disponible sur ce verre — fait perdre un geste sans rien décider.
+   * On y répond donc d'office et on passe à la suivante. Une question sans
+   * aucune réponse se saute tout autant.
+   */
+  useEffect(() => {
+    if (!step || selection[step] != null) return
+    if (step === 'traitement' && selection.supplement != null) return
+    const possibles = answersFor(step)
+    if (possibles.length > 1) return
+    if (possibles.length === 1) setSelection((current) => ({ ...current, ...possibles[0] }))
+    else setSkipped((current) => new Set(current).add(step))
+    if (!isLastStep) setStepIndex((i) => i + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, stepIndex, pool, treatments, blockedFamilies])
+
+  /** La question a-t-elle une réponse, ou a-t-elle été écartée ? */
+  const settled = (id: LensStepId): boolean => {
+    if (skipped.has(id)) return true
+    if (id === 'traitement') return selection.traitement != null || selection.supplement != null
+    return selection[id] != null
+  }
+  const allSettled = stepOrder.every(settled)
+
+  /**
+   * Enregistre la réponse à `id` et efface celles des questions qui suivent.
+   *
+   * Les remises à zéro étaient écrites à la main — « gamme, donc indice à
+   * null » — ce qui supposait un ordre figé. L'ordre étant réglable, choisir
+   * la gamme effaçait l'amincissement déjà répondu quand celui-ci passait en
+   * premier. On se fie donc à l'ordre réellement configuré.
+   */
+  const answer = (id: LensStepId, patch: Partial<LensSelection>) => {
+    setSelection((current) => applyAnswer(current, id, patch, stepOrder))
+    setSkipped((current) => {
+      const next = new Set(current)
+      for (const aval of stepOrder.slice(stepOrder.indexOf(id) + 1)) next.delete(aval)
+      return next
+    })
     if (!isLastStep) setStepIndex((i) => i + 1)
   }
 
   const restart = () => {
+    setSkipped(new Set())
     setSelection(emptySelection())
     setStepIndex(0)
   }
@@ -307,7 +382,7 @@ export function StageVerres() {
   }
 
   /** Les réponses déjà données, cliquables pour revenir en arrière. */
-  const trail = stepOrder.slice(0, stepIndex).map((id) => {
+  const trail = stepOrder.slice(0, stepIndex).filter((id) => !skipped.has(id)).map((id) => {
     const value = selection[id]
     let label = '—'
     if (id === 'famille' && value) label = SALES_FAMILY_LABELS[value as SalesFamily]
@@ -403,7 +478,7 @@ export function StageVerres() {
                     type="button"
                     disabled={bucket.length === 0 || blocked}
                     data-selected={selection.famille === f}
-                    onClick={() => answer({ famille: f, gamme: null, indice: null, traitement: null, option: null })}
+                    onClick={() => answer('famille', { famille: f })}
                     className="choice-card min-h-[164px] disabled:opacity-30"
                   >
                     {advice.confidence !== 'aucune' && advice.family === f && !blocked && (
@@ -448,7 +523,7 @@ export function StageVerres() {
                     meta={`${o.count} déclinaisons`}
                     badge={TIER_LABELS[tierOf(o.products[0])]}
                     selected={selection.gamme === o.value}
-                    onClick={() => answer({ gamme: o.value, indice: null, traitement: null, option: null })}
+                    onClick={() => answer('gamme', { gamme: o.value })}
                   />
                 ))}
             </div>
@@ -480,7 +555,7 @@ export function StageVerres() {
                       }
                       badge={advice.suggestedIndexes[0] === o.value ? 'Adapté' : undefined}
                       selected={selection.indice === o.value}
-                      onClick={() => answer({ indice: o.value, traitement: null, option: null })}
+                      onClick={() => answer('indice', { indice: o.value })}
                     />
                   )
                 })}
@@ -523,10 +598,9 @@ export function StageVerres() {
                         : selection.supplement === o.code
                     }
                     onClick={() =>
-                      answer({
+                      answer('traitement', {
                         traitement: o.origin === 'integre' ? o.code : null,
                         supplement: o.origin === 'supplement' ? o.code : null,
-                        option: null,
                       })
                     }
                   />
@@ -537,7 +611,7 @@ export function StageVerres() {
                     detail="Le verre reste nu — rare, mais le catalogue le permet."
                     meta={`${bareLenses} référence(s)`}
                     selected={selection.traitement === 'aucun'}
-                    onClick={() => answer({ traitement: 'aucun', supplement: null, option: null })}
+                    onClick={() => answer('traitement', { traitement: 'aucun', supplement: null })}
                   />
                 )}
               </div>
@@ -560,7 +634,7 @@ export function StageVerres() {
                   price={fromPrice(o.products)}
                   meta={`${o.count} référence(s)`}
                   selected={selection.option === o.value}
-                  onClick={() => answer({ option: o.value as LensOption })}
+                  onClick={() => answer('option', { option: o.value as LensOption })}
                 />
               ))}
             </div>
@@ -568,7 +642,7 @@ export function StageVerres() {
         </section>
 
         {/* ---------- La référence retenue ---------- */}
-        {isLastStep && selection.option != null && (
+        {isLastStep && allSettled && (
           <section className="mt-12">
             <div className="flex items-baseline justify-between gap-4">
               <span className="eyebrow">Verre retenu</span>

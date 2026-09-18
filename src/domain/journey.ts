@@ -183,6 +183,11 @@ export function filterProducts(catalog: CatalogSlice, ctx: JourneyContext): Lens
   return catalog.products.filter((p) => {
     if (p.labId !== ctx.labId) return false
     if (!p.active) return false
+    // Le verre retenu, quand il l'est, restreint tout le reste. Sans cette
+    // ligne, le contexte portait bien la reference choisie mais le filtre
+    // l'ignorait : les traitements proposes etaient alors l'union de ceux de
+    // tout le catalogue, et le meme jeu s'affichait sur n'importe quel verre.
+    if (ctx.productId && p.id !== ctx.productId) return false
     if (ctx.design && p.design !== ctx.design) return false
     if (ctx.index != null && p.index !== ctx.index) return false
     if (ctx.supplementCodes.length) {

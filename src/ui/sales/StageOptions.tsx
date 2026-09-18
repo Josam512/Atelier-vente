@@ -41,6 +41,7 @@ export function StageOptions() {
 
   const equipment = useSaleStore((s) => s.equipments.find((e) => e.rank === s.activeEquipment))
   const toggleSupplement = useSaleStore((s) => s.toggleSupplement)
+  const setSupplements = useSaleStore((s) => s.setSupplements)
   const next = useSaleStore((s) => s.next)
 
   const product = equipment?.productId ? productsById.get(equipment.productId) : undefined
@@ -76,6 +77,19 @@ export function StageOptions() {
         />
       </div>
     )
+  }
+
+  /** Options que le client a réellement choisies, prestations exclues. */
+  const retenus = useMemo(() => {
+    const proposables = new Set(groups.flatMap((g) => g.items.map((i) => i.code)))
+    return (equipment?.supplementCodes ?? []).filter((c) => proposables.has(c))
+  }, [groups, equipment?.supplementCodes])
+
+  /** Retire les options choisies, sans toucher aux prestations déduites. */
+  const clearOptions = () => {
+    const restants = (equipment?.supplementCodes ?? []).filter((c) => !retenus.includes(c))
+    setSupplements(restants)
+    next()
   }
 
   const priceOf = (s: Supplement) => {
@@ -144,8 +158,22 @@ export function StageOptions() {
                     type="button"
                     data-selected={selected}
                     onClick={() => toggleSupplement(s.code)}
+                    aria-pressed={selected}
+                    title={selected ? `Retirer ${s.label}` : `Ajouter ${s.label}`}
                     className="choice-card flex-row items-center justify-between gap-3 p-4"
                   >
+                    {/* Une option retenue doit pouvoir se retirer sans deviner
+                        qu'un second clic l'enlève : la croix le dit. */}
+                    {selected && (
+                      <span
+                        aria-hidden
+                        className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full
+                                   border border-line-strong bg-ink-950 text-xs text-ink-300
+                                   transition-colors hover:border-rust-500 hover:text-rust-500"
+                      >
+                        ✕
+                      </span>
+                    )}
                     <span className="min-w-0">
                       <span className="block truncate text-sm text-graphite">{s.label}</span>
                       <span className="mt-1 flex flex-wrap gap-1">
@@ -174,9 +202,22 @@ export function StageOptions() {
           <button type="button" className="btn-primary" onClick={next}>
             Continuer
           </button>
-          <button type="button" className="btn-quiet" onClick={next}>
-            Aucune option
-          </button>
+          {/* « Aucune option » passait à l'étape suivante sans rien retirer :
+              ce qui avait été coché restait au devis. */}
+          {retenus.length > 0 ? (
+            <button type="button" className="btn-quiet" onClick={clearOptions}>
+              Tout retirer
+            </button>
+          ) : (
+            <button type="button" className="btn-quiet" onClick={next}>
+              Aucune option
+            </button>
+          )}
+          {retenus.length > 0 && (
+            <span className="num text-2xs text-ink-500">
+              {retenus.length} option(s) retenue(s)
+            </span>
+          )}
         </div>
       </div>
     </div>

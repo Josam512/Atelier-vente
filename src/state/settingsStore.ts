@@ -64,6 +64,13 @@ export const LENS_STEP_QUESTIONS: Record<LensStepId, string> = {
  * arrêtée : elle ne se discute qu'à indice connu, sans quoi on compare des
  * verres qui ne se fabriquent pas au même diamètre.
  *
+ * La teinte n'en fait pas partie : elle se choisit à l'étape « Confort et
+ * protection », avec les photochromiques et les polarisants. La poser aussi
+ * ici obligeait à répondre deux fois à la même question, et l'écran
+ * « Verre clair, photochromique ou teinté ? » n'offrait le plus souvent qu'une
+ * seule réponse. Elle reste disponible dans l'administration pour qui veut
+ * l'arbitrer dès le choix du verre.
+ *
  * L'ordre reste modifiable dans l'administration.
  */
 export const DEFAULT_LENS_STEP_ORDER: LensStepId[] = [
@@ -71,7 +78,6 @@ export const DEFAULT_LENS_STEP_ORDER: LensStepId[] = [
   'indice',
   'gamme',
   'traitement',
-  'option',
 ]
 
 /** Étapes du dossier, hors accueil et récapitulatif qui restent aux extrémités. */

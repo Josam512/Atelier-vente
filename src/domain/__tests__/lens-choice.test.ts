@@ -13,6 +13,9 @@ import {
   resolveProducts,
   secondPairCandidates,
   secondPairIndexes,
+  applyAnswer,
+  type LensDimension,
+  type LensSelection,
 } from '../lensChoice'
 import type { LensProduct } from '../types'
 
@@ -109,5 +112,47 @@ describe('deuxième paire', () => {
     expect(indexes).toContain(first.index)
     const found = secondPairCandidates(products, { first, intent: 'identique', index: first.index! })
     expect(found.every((p) => p.index === first.index)).toBe(true)
+  })
+})
+
+describe('réponse et remise à zéro des questions suivantes', () => {
+  const ordre: LensDimension[] = ['famille', 'indice', 'gamme', 'traitement']
+  const depart: LensSelection = {
+    famille: 'unifocal',
+    indice: 1.5,
+    gamme: 'New Relax',
+    traitement: 'HMC',
+    supplement: null,
+    option: null,
+  }
+
+  it('garde l’amincissement quand on répond à la gamme après lui', () => {
+    // Le défaut : les remises à zéro étaient écrites pour un ordre figé, si
+    // bien que choisir la gamme effaçait l'indice déjà choisi.
+    const apres = applyAnswer(depart, 'gamme', { gamme: 'Autre gamme' }, ordre)
+    expect(apres.indice).toBe(1.5)
+    expect(apres.famille).toBe('unifocal')
+    expect(apres.gamme).toBe('Autre gamme')
+    expect(apres.traitement).toBeNull()
+  })
+
+  it('efface bien tout ce qui suit la question à laquelle on répond', () => {
+    const apres = applyAnswer(depart, 'indice', { indice: 1.67 }, ordre)
+    expect(apres).toMatchObject({ famille: 'unifocal', indice: 1.67, gamme: null, traitement: null })
+  })
+
+  it('efface le traitement pris en supplément comme celui intégré', () => {
+    const avecSupplement: LensSelection = { ...depart, traitement: null, supplement: '158' }
+    const apres = applyAnswer(avecSupplement, 'famille', { famille: 'progressif' }, ordre)
+    expect(apres.supplement).toBeNull()
+    expect(apres.traitement).toBeNull()
+  })
+
+  it('suit l’ordre configuré, pas un ordre supposé', () => {
+    // Ordre inverse : répondre à l'indice ne doit plus effacer la gamme.
+    const inverse: LensDimension[] = ['famille', 'gamme', 'indice', 'traitement']
+    const apres = applyAnswer(depart, 'indice', { indice: 1.67 }, inverse)
+    expect(apres.gamme).toBe('New Relax')
+    expect(apres.traitement).toBeNull()
   })
 })

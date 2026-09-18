@@ -45,9 +45,15 @@
 - Dossier client, correction en listes déroulantes, transposition cylindrique
   réglable, mesures, monture, verres, options, deuxième paire, récapitulatif.
 - Choix du verre en questions successives, une par écran : type de vision,
-  amincissement, gamme, traitement, puis verre clair / photochromique /
-  teinté. C'est l'ordre de l'entretien : ce que le porteur doit voir, puis
-  l'épaisseur que sa correction impose, et seulement ensuite le confort.
+  amincissement, gamme, traitement. C'est l'ordre de l'entretien : ce que le
+  porteur doit voir, puis l'épaisseur que sa correction impose, et seulement
+  ensuite le confort. La teinte se choisit à l'étape « Confort et protection »,
+  avec les photochromiques et les polarisants — la poser deux fois obligeait à
+  répondre deux fois à la même question.
+- Une question sans alternative n'est pas posée : elle se règle d'office et
+  ne figure pas au fil des réponses.
+- Répondre à une question n'efface que les réponses situées après elle dans
+  l'ordre configuré.
   Le fil des réponses reste affiché et chacune se reprend d'un geste.
 - Type de vision borné par l'ordonnance : sans addition, progressif et
   dégressif sont refusés, avec une échappatoire explicite quand l'addition
@@ -71,6 +77,9 @@
   au bord pour la puissance et le calibre du dossier, 1.74 inclus.
 - Mesures droite et gauche côte à côte ; l'écart total se déduit des
   demi-écarts au lieu de se saisir.
+- Options proposées sur le verre réellement retenu : le laboratoire n'autorise
+  pas les mêmes traitements ni les mêmes teintes sur toutes ses références, et
+  un afocal n'en accepte aucun. Une option retenue se retire d'une croix.
 - Prestations techniques (cylindre fort, prisme, diamètre réduit, détourage)
   déduites de la correction et de la monture, jamais proposées au client.
 - Vue client sans aucun élément interne.
