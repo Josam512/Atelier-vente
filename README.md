@@ -146,6 +146,31 @@ Seules les étapes 1, 5 et 8 sont nécessaires. Les autres se sautent.
 correction, le logiciel ne recommande rien : il l'affiche explicitement plutôt
 que de prétendre qu'un progressif est « recommandé » à un enfant de cinq ans.
 
+## Essayer les teintes en direct
+
+À l'étape **Confort & protection**, au-dessus des teintes, le bouton « Essayer
+les teintes en direct » ouvre l'essayage dans un autre onglet. Le client garde
+sa monture et ses verres de démonstration : la caméra repère les verres et leur
+donne la teinte, comme de vrais verres solaires. On revient ensuite ici pour
+retenir la teinte sur sa carte.
+
+- **Les teintes proposées** sont celles que le laboratoire autorise sur le
+  verre retenu, sous leur nom de catalogue. Une teinte déjà retenue n'écarte
+  pas les autres de l'essayage : il sert justement à les comparer.
+- **La couleur est indicative.** Le catalogue nomme ses teintes sans en donner
+  la couleur. Elle est déduite du libellé (« Brun », « Gris Smoke », « Vert »…)
+  et l'intensité de la lettre de catégorie, d'un pourcentage ou du champ du
+  fichier. Une teinte dont le nom ne dit pas la couleur — « India »,
+  « Sahara » — n'est pas simulée, et l'écran dit combien sont dans ce cas.
+- **Ce que cela demande** : une connexion, et la caméra. C'est la seule
+  fonction de l'application qui sort du poste : elle ouvre
+  `pro.luneyes.com/essayage-solaire-ia/`, où tourne l'essayage. L'image, elle,
+  ne quitte pas l'appareil, et la liste des teintes voyage dans le fragment de
+  l'adresse, qui n'est envoyé à aucun serveur.
+
+Les règles de déduction sont dans `src/domain/tintPreview.ts`, l'adresse de
+l'essayage aussi (`TRY_ON_URL`).
+
 ## Les traitements viennent du catalogue, jamais d'ailleurs
 
 Un verrier vend le même traitement de deux façons, et les deux comptent :

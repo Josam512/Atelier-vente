@@ -12,6 +12,7 @@ import { useMemo } from 'react'
 import { computePrice, formatMoney } from '@/domain/pricing'
 import { availableSupplements } from '@/domain/journey'
 import { isClientFacing } from '@/domain/prestations'
+import { buildTryOnUrl, tintPreviewOf } from '@/domain/tintPreview'
 import type { Supplement } from '@/domain/types'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSaleStore } from '@/state/saleStore'
@@ -65,6 +66,28 @@ export function StageOptions() {
         .filter(isClientFacing)
         .filter((s) => catalog.compatibility.get(product.id)?.has(s.code)),
     })).filter((g) => g.items.length > 0)
+  }, [product, catalog, equipment?.supplementCodes])
+
+  /**
+   * Teintes à essayer en direct : toutes celles que ce verre accepte, y compris
+   * celles qu'une teinte déjà retenue exclut. Deux teintes s'excluent l'une
+   * l'autre ; sans cela, l'essayage ne proposerait plus que la teinte choisie,
+   * alors qu'il sert justement à les comparer.
+   */
+  const tryOnTints = useMemo(() => {
+    if (!product || !catalog) return []
+    const teintes = new Set(catalog.supplements.filter((s) => s.kind === 'teinte').map((s) => s.code))
+    return availableSupplements(
+      catalog,
+      {
+        labId: product.labId,
+        supplementCodes: (equipment?.supplementCodes ?? []).filter((c) => !teintes.has(c)),
+        productId: product.id,
+      },
+      'teinte',
+    )
+      .filter(isClientFacing)
+      .filter((s) => catalog.compatibility.get(product.id)?.has(s.code))
   }, [product, catalog, equipment?.supplementCodes])
 
   if (!product) {
@@ -148,6 +171,13 @@ export function StageOptions() {
               </div>
               <span className="num text-2xs text-ink-500">{group.items.length} option(s)</span>
             </div>
+            {group.kind === 'teinte' && (
+              <TintTryOn
+                items={tryOnTints}
+                selectedCodes={equipment?.supplementCodes ?? []}
+                label={product.commercialName || product.displayName}
+              />
+            )}
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {group.items.map((s) => {
                 const selected = equipment?.supplementCodes.includes(s.code) ?? false
@@ -220,6 +250,49 @@ export function StageOptions() {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Essayer les teintes en direct, sur le visage du client.
+ *
+ * Le client garde sa monture et ses verres de démonstration ; la caméra repère
+ * les verres et leur donne la teinte. L'essayage s'ouvre dans un autre onglet :
+ * c'est une page à part, qui a besoin de la caméra et d'une connexion. Le choix
+ * se fait ensuite ici, sur la carte de la teinte.
+ *
+ * Seules les teintes dont le libellé dit la couleur sont simulées ; le nombre
+ * de celles qui ne le sont pas est annoncé, jamais passé sous silence.
+ */
+function TintTryOn({
+  items,
+  selectedCodes,
+  label,
+}: {
+  items: Supplement[]
+  selectedCodes: string[]
+  label: string
+}) {
+  const previews = useMemo(
+    () => items.map(tintPreviewOf).filter((p): p is NonNullable<typeof p> => p !== null),
+    [items],
+  )
+  if (previews.length === 0) return null
+  const selected = previews.find((p) => selectedCodes.includes(p.code))
+  const url = buildTryOnUrl(previews, { selectedCode: selected?.code, label })
+  const missing = items.length - previews.length
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-ink-850 px-4 py-3">
+      <a className="btn-primary" href={url} target="_blank" rel="noopener noreferrer" data-testid="essayer-teintes">
+        Essayer les teintes en direct
+      </a>
+      <p className="min-w-0 flex-1 text-2xs leading-relaxed text-ink-400">
+        Le client garde sa monture : la caméra teinte ses verres à l’écran. S’ouvre dans un autre onglet,
+        avec une connexion ; l’image ne quitte pas l’appareil. {previews.length} teinte(s) à essayer, en
+        couleurs indicatives
+        {missing > 0 ? ` ; ${missing} autre(s), dont le nom ne dit pas la couleur, non simulée(s)` : ''}.
+      </p>
     </div>
   )
 }
