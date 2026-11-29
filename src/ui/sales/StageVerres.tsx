@@ -37,7 +37,7 @@ import type { LensProduct } from '@/domain/types'
 import { computePrice, formatMoney } from '@/domain/pricing'
 import { additionOf, isRxFilled, maxAbsPower } from '@/domain/prescription'
 import { recommend, FREE_EXPLORATION_MESSAGE } from '@/domain/recommendation'
-import { compareIndexes, effectiveDiameterFromBoxing } from '@/domain/thickness'
+import { ThicknessPanel, blankFor, densityOf, pairFor, shortThickness, useThicknessContext } from './LensThickness'
 import { useCatalogStore } from '@/state/catalogStore'
 import { useSaleStore } from '@/state/saleStore'
 import {
@@ -254,21 +254,17 @@ export function StageVerres() {
     return prices.length ? formatMoney(Math.min(...prices)) : undefined
   }
 
+  /**
+   * Épaisseur de chaque indice proposé, œil par œil, dans la monture choisie :
+   * ses cotes A, B et pont viennent du catalogue EDI ou de la lecture de la
+   * branche, le centrage des demi-écarts et hauteurs mesurés.
+   */
+  const thicknessCtx = useThicknessContext(frame)
   const thickness = useMemo(() => {
-    if (power == null) return null
-    const ed = effectiveDiameterFromBoxing({
-      a: frame?.a ?? undefined,
-      b: frame?.b ?? undefined,
-      ed: frame?.ed ?? undefined,
-    })
-    const indices = indexOptions(poolFor(labProducts, selection, 'indice')).map((o) => o.value)
-    if (indices.length < 2) return null
-    return {
-      diameter: ed ?? 55,
-      measured: ed != null,
-      rows: compareIndexes({ power, effectiveDiameter: ed ?? 55 }, indices),
-    }
-  }, [power, frame, labProducts, selection])
+    if (!thicknessCtx) return null
+    const options = indexOptions(poolFor(labProducts, selection, 'indice'))
+    return new Map(options.map((o) => [o.value, pairFor(thicknessCtx, o.value, densityOf(o.products))]))
+  }, [thicknessCtx, labProducts, selection])
 
   // Dès qu'une seule référence subsiste, elle devient l'équipement retenu.
   useEffect(() => {
@@ -539,20 +535,14 @@ export function StageVerres() {
               )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {indexOptions(pool).map((o) => {
-                  const row = thickness?.rows.find((r) => r.index === o.value)
+                  const row = thickness?.get(o.value)
                   return (
                     <Choice
                       key={o.value}
                       title={INDEX_LABELS[String(o.value)] ?? `Indice ${o.value}`}
                       detail={INDEX_PITCH[String(o.value)] ?? 'Indice disponible au catalogue.'}
                       price={fromPrice(o.products)}
-                      meta={
-                        row
-                          ? row.gainVsFirstMm > 0
-                            ? `−${row.gainVsFirstMm} mm au bord`
-                            : `${row.visibleThickness} mm au bord`
-                          : undefined
-                      }
+                      meta={row ? shortThickness(row) : undefined}
                       badge={advice.suggestedIndexes[0] === o.value ? 'Adapté' : undefined}
                       selected={selection.indice === o.value}
                       onClick={() => answer('indice', { indice: o.value })}
@@ -560,14 +550,20 @@ export function StageVerres() {
                   )
                 })}
               </div>
-              {thickness && (
-                <p className="mt-3 text-xs text-ink-500">
-                  Épaisseurs estimées pour {power! > 0 ? '+' : ''}
-                  {power!.toFixed(2)} dioptries sur un calibre de {thickness.diameter} mm
-                  {thickness.measured ? ' (relevé sur la monture)' : ' (valeur par défaut)'}. Pour un
-                  chiffre de fabrication, il faut le contour réel du calibre.
-                </p>
-              )}
+              {thickness && thicknessCtx && (() => {
+                const shown = selection.indice ?? indexOptions(pool)[0]?.value
+                const pair = shown != null ? thickness.get(shown) : undefined
+                if (!pair) return null
+                const product = resolved.length === 1 ? resolved[0] : undefined
+                return (
+                  <ThicknessPanel
+                    ctx={thicknessCtx}
+                    pair={pair}
+                    title={`Épaisseur estimée — ${INDEX_LABELS[String(shown)] ?? `indice ${shown}`}`}
+                    availableBlank={blankFor(product, thicknessCtx)}
+                  />
+                )
+              })()}
             </>
           )}
 

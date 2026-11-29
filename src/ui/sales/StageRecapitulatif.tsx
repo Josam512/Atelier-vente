@@ -14,6 +14,7 @@ import { useSettingsStore } from '@/state/settingsStore'
 import { canSaveFiles } from '../shared/environment'
 import { useSaleQuote } from './useSaleQuote'
 import { EmptyState, Metric, Notice, Pill } from '../shared/primitives'
+import { RecapThickness } from './LensThickness'
 
 export function StageRecapitulatif() {
   const { priced } = useSaleQuote()
@@ -90,6 +91,8 @@ export function StageRecapitulatif() {
                   </div>
                   <span className="num text-xl text-brass-700">{formatMoney(subtotal)}</span>
                 </header>
+
+                <RecapThickness frame={equipment?.frame} product={product} clientView={clientView} />
 
                 {product?.description && !clientView && (
                   <p className="border-b border-line-soft px-5 py-3 text-xs leading-relaxed text-ink-400">
