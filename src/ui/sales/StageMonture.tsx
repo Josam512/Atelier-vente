@@ -3,12 +3,11 @@
  * Les cotes A / B / pont alimentent ensuite l'estimation d'epaisseur.
  */
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { searchFrames } from '@/domain/frames'
-import { matchFrames, readFrameText, type FrameMatch, type FrameReading } from '@/domain/ocr/frame'
+import { readFrameText, type FrameReading } from '@/domain/ocr/frame'
 import { CameraCapture } from '../shared/CameraCapture'
-import { useOcr } from '../shared/useOcr'
-import { ocrVariants } from '../shared/ocrImage'
+import { buildFrameIndex, scanFrame, warmFrameOcr, type PaddleFrameMatch } from '../shared/paddleFrame.js'
 import { parseOma } from '@/domain/oma'
 import { effectiveDiameterFromBoxing } from '@/domain/thickness'
 import { MOUNT_LABELS, type MountType } from '@/domain/prestations'
@@ -31,10 +30,16 @@ export function StageMonture() {
   const photoRef = useRef<HTMLInputElement>(null)
   const [omaError, setOmaError] = useState<string | null>(null)
   const [camera, setCamera] = useState(false)
-  const [matches, setMatches] = useState<FrameMatch[] | null>(null)
+  const [matches, setMatches] = useState<PaddleFrameMatch[] | null>(null)
   const [scanText, setScanText] = useState<string | null>(null)
   const [reading, setReading] = useState<FrameReading | null>(null)
-  const { state: ocr, recognize } = useOcr()
+  const [ocr, setOcr] = useState({ running: false, progress: 0, message: '', error: '' })
+  const scanController = useRef<AbortController | null>(null)
+  const frameIndex = useMemo(() => buildFrameIndex(frames), [frames])
+  useEffect(() => {
+    void warmFrameOcr().catch(() => undefined)
+    return () => scanController.current?.abort()
+  }, [])
 
   const brands = useMemo(() => [...new Set(frames.map((f) => f.brand))], [frames])
 
@@ -59,46 +64,31 @@ export function StageMonture() {
 
   /** Photo de branche : reconnaissance puis rapprochement avec le catalogue. */
   const onTempleImage = async (blob: Blob) => {
+    if (scanController.current && !scanController.current.signal.aborted) return
     setMatches(null)
     setScanText(null)
     setReading(null)
-    const reader = new FileReader()
-    reader.onload = async () => {
-      // Une gravure de branche est minuscule et souvent en contre-jour :
-      // on tente l'image préparée avant l'originale.
-      let text: string | null = null
-      let lu: FrameReading | null = null
-      const exploitable = (r: FrameReading) =>
-        r.modelTokens.length > 0 || r.sizeA != null || Boolean(r.gtin)
-      // Une gravure est une ligne unique au milieu d'un fond : cherchée comme
-      // une page entière, elle ne rend rien. On lit donc en mode ligne, puis
-      // en bloc, avant de retomber sur le découpage de page.
-      const variants = await ocrVariants(String(reader.result))
-      recherche: for (const mise of ['ligne', 'bloc', 'page'] as const) {
-        for (const variant of variants) {
-          const result = await recognize(variant, mise)
-          if (!result) continue
-          const candidate = readFrameText(result.text, brands)
-          if (!lu || exploitable(candidate)) {
-            text = result.text
-            lu = candidate
-          }
-          if (exploitable(candidate)) break recherche
-        }
-      }
-      if (!lu) return
-      setScanText((text ?? '').replace(/\s+/g, ' ').trim())
-      setReading(lu)
-      // Les cotes gravées sont exploitables même si aucune référence ne sort.
-      if (lu.sizeA != null || lu.bridge != null) {
-        setFrame({
-          a: lu.sizeA ?? frame?.a ?? null,
-          dbl: lu.bridge ?? frame?.dbl ?? null,
-        })
-      }
-      setMatches(matchFrames(lu, frames))
+    if (!frames.length) {
+      setOcr({ running: false, progress: 0, message: '', error: 'Importez un catalogue montures dans l’administration avant le scan.' })
+      return
     }
-    reader.readAsDataURL(blob)
+    const controller = new AbortController()
+    scanController.current = controller
+    setOcr({ running: true, progress: 0, message: 'Préparation du moteur OCR…', error: '' })
+    try {
+      const result = await scanFrame(blob, frameIndex, (progress, message) => {
+        if (!controller.signal.aborted) setOcr({ running: true, progress, message, error: '' })
+      }, controller.signal)
+      if (controller.signal.aborted) return
+      setScanText(result.readings.join('\n'))
+      setReading(readFrameText(result.readings.join(' '), brands))
+      setMatches(result.matches)
+      setOcr({ running: false, progress: 100, message: '', error: '' })
+    } catch (error) {
+      if (!controller.signal.aborted) setOcr({ running: false, progress: 0, message: '', error: 'Lecture impossible : ' + (error instanceof Error ? error.message : String(error)) + '. Vérifiez la connexion ou utilisez la recherche manuelle.' })
+    } finally {
+      if (scanController.current === controller) scanController.current = null
+    }
   }
 
   const frame = equipment?.frame
@@ -214,10 +204,10 @@ export function StageMonture() {
           <div className="space-y-5">
             <div className="card-dark p-5">
               <div className="mb-3 flex flex-wrap gap-2">
-                <button type="button" className="btn-primary" onClick={() => setCamera(true)}>
+                <button type="button" className="btn-primary" disabled={ocr.running} onClick={() => setCamera(true)}>
                   Photographier la branche
                 </button>
-                <button type="button" className="btn-ghost" onClick={() => photoRef.current?.click()}>
+                <button type="button" className="btn-ghost" disabled={ocr.running} onClick={() => photoRef.current?.click()}>
                   Importer une photo
                 </button>
                 <input
@@ -246,10 +236,10 @@ export function StageMonture() {
                 )}
               </div>
 
-              {(ocr.status === 'chargement' || ocr.status === 'analyse') && (
+              {ocr.running && (
                 <div className="mb-3">
                   <p className="mb-2 text-sm text-ink-300">
-                    {ocr.status === 'chargement' ? 'Préparation de la lecture…' : 'Lecture de la gravure…'}
+                    {ocr.message}
                   </p>
                   <ProgressBar value={ocr.progress} />
                 </div>
@@ -262,7 +252,7 @@ export function StageMonture() {
 
               {matches && (
                 <div className="mb-4">
-                  <span className="eyebrow">Montures reconnues</span>
+                  <span className="eyebrow">Correspondances catalogue · {frames.length.toLocaleString('fr-FR')} références</span>
                   {memeModele && (
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-300">
                       Même modèle, même taille : il ne reste que le coloris à reconnaître. Les{' '}
@@ -333,9 +323,10 @@ export function StageMonture() {
                             </span>
                           </span>
                           <span className="num shrink-0 text-right text-xs">
-                            <span className={m.score >= 70 ? 'text-jade-500' : 'text-brass-700'}>
-                              {m.score} %
+                            <span className={m.unique ? 'text-jade-500' : 'text-brass-700'}>
+                              {m.unique ? 'Très plausible' : 'À vérifier'}
                             </span>
+                            {m.frame.priceHt != null && <span className="block">{m.frame.priceHt.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })} HT</span>}
                             <span className="block text-ink-400">
                               {[m.frame.a, m.frame.dbl].map((v) => v ?? '?').join(' / ')}
                             </span>

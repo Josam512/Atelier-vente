@@ -46,7 +46,7 @@ export function CameraCapture({ open, title, hint, guide, onCapture, onClose }: 
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: guide === 'branche' ? 3840 : 1920 } },
           audio: false,
         })
         if (cancelled) {
@@ -54,6 +54,14 @@ export function CameraCapture({ open, title, hint, guide, onCapture, onClose }: 
           return
         }
         streamRef.current = stream
+        if (guide === 'branche') {
+          const track = stream.getVideoTracks()[0]
+          const caps = track.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[] }) | undefined
+          if (caps?.focusMode?.includes('continuous')) {
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined)
+          }
+        }
+        if (cancelled) return
         if (videoRef.current) {
           videoRef.current.srcObject = stream
           await videoRef.current.play().catch(() => undefined)
@@ -69,9 +77,16 @@ export function CameraCapture({ open, title, hint, guide, onCapture, onClose }: 
       cancelled = true
       stop()
     }
-  }, [open, stop])
+  }, [open, stop, guide])
 
-  const shoot = () => {
+  const shoot = async () => {
+    if (guide === 'branche') {
+      const track = streamRef.current?.getVideoTracks()[0]
+      const Capture = (window as unknown as { ImageCapture?: new (track: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture
+      if (Capture && track) {
+        try { const blob = await new Capture(track).takePhoto(); onCapture(blob); onClose(); return } catch { /* fallback vidéo */ }
+      }
+    }
     const video = videoRef.current
     if (!video || !video.videoWidth) return
     const canvas = document.createElement('canvas')
@@ -86,7 +101,7 @@ export function CameraCapture({ open, title, hint, guide, onCapture, onClose }: 
         }
       },
       'image/jpeg',
-      0.92,
+      guide === 'branche' ? 0.98 : 0.92,
     )
   }
 
