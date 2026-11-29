@@ -331,7 +331,17 @@ export function StageVerres() {
     if (step === 'traitement' && selection.supplement != null) return
     const possibles = answersFor(step)
     if (possibles.length > 1) return
-    if (possibles.length === 1) setSelection((current) => ({ ...current, ...possibles[0] }))
+    if (possibles.length === 1) {
+      // La réponse d'office suit la même règle qu'un clic : elle n'efface que
+      // les questions situées en aval dans l'ordre configuré. Appliquée telle
+      // quelle, elle remettait l'amincissement à zéro dès qu'une seule gamme
+      // restait et que l'amincissement se choisissait avant la gamme : le
+      // verre ne pouvait alors plus être arrêté.
+      const own = Object.fromEntries(
+        Object.entries(possibles[0]).filter(([, v]) => v != null),
+      ) as Partial<LensSelection>
+      setSelection((current) => applyAnswer(current, step, own, stepOrder))
+    }
     else setSkipped((current) => new Set(current).add(step))
     if (!isLastStep) setStepIndex((i) => i + 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
