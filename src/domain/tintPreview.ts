@@ -21,8 +21,15 @@
 
 import type { Supplement } from './types'
 
-/** Page d'essayage : elle lit la liste des teintes dans `#c=`. */
-export const TRY_ON_URL = 'https://pro.luneyes.com/essayage-solaire-ia/'
+/**
+ * Page d'essayage : elle lit la liste des teintes dans `#c=`.
+ *
+ * C'est la variante « image fluide » : l'image reste en direct quand le client
+ * tourne la tête, au lieu de se figer le temps de recalculer le contour des
+ * verres. L'autre variante, `/essayage-solaire-ia/`, lit la même liste : il
+ * suffit de changer cette adresse pour y revenir.
+ */
+export const TRY_ON_URL = 'https://pro.luneyes.com/essayage-solaire-ia-fluide/'
 
 export interface TintPreview {
   code: string

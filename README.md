@@ -164,7 +164,7 @@ retenir la teinte sur sa carte.
   « Sahara » — n'est pas simulée, et l'écran dit combien sont dans ce cas.
 - **Ce que cela demande** : une connexion, et la caméra. C'est la seule
   fonction de l'application qui sort du poste : elle ouvre
-  `pro.luneyes.com/essayage-solaire-ia/`, où tourne l'essayage. L'image, elle,
+  `pro.luneyes.com/essayage-solaire-ia-fluide/`, où tourne l'essayage. L'image, elle,
   ne quitte pas l'appareil, et la liste des teintes voyage dans le fragment de
   l'adresse, qui n'est envoyé à aucun serveur.
 
